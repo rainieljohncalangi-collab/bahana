@@ -630,9 +630,10 @@
         let allFiles = [];
         let allScores = [];
         let expandedFolderKey = null;
-        const studentRosterStorageKey = 'scancheck_student_rosters';
-        const localRecordFilesKey = 'scancheck_local_record_files';
-        const localScoresKey = 'scancheck_local_scores';
+        const accountStorageId = encodeURIComponent(String(loggedInUser && (loggedInUser.id || loggedInUser.username) || 'guest'));
+        const studentRosterStorageKey = `scancheck_student_rosters_${accountStorageId}`;
+        const localRecordFilesKey = `scancheck_local_record_files_${accountStorageId}`;
+        const localScoresKey = `scancheck_local_scores_${accountStorageId}`;
 
         function getStoredLocalArray(key) {
             try {
@@ -659,7 +660,7 @@
             localStorage.setItem(studentRosterStorageKey, JSON.stringify(rosters));
         }
 
-        const studentIdsStorageKey = 'scancheck_student_ids';
+        const studentIdsStorageKey = `scancheck_student_ids_${accountStorageId}`;
         function getStudentIds() {
             try { return JSON.parse(localStorage.getItem(studentIdsStorageKey) || '{}'); } catch { return {}; }
         }
@@ -668,7 +669,7 @@
             const ids = getStudentIds();
             const key = studentRosterKey(name, section, year);
             if (ids[key]) return ids[key];
-            const response = await fetch(scanCheckApiUrl('/api/students'), {
+            const response = await scanCheckFetch(scanCheckApiUrl('/api/students'), {
                 method: 'POST', headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ name, section, academicYear: year, gender })
             });
@@ -871,9 +872,9 @@
                     saveStoredLocalArray(localRecordFilesKey, allFiles);
                     saveStoredLocalArray(localScoresKey, allScores);
                     await Promise.all(filesToDelete.map(file =>
-                        fetch(scanCheckApiUrl(`/api/record-files/${encodeURIComponent(file._id)}`), { method: 'DELETE' }).catch(() => null)
+                        scanCheckFetch(scanCheckApiUrl(`/api/record-files/${encodeURIComponent(file._id)}`), { method: 'DELETE' }).catch(() => null)
                     ));
-                    await fetch(scanCheckApiUrl('/api/scores/folder'), {
+                    await scanCheckFetch(scanCheckApiUrl('/api/scores/folder'), {
                         method: 'DELETE',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ section, academicYear: year })
@@ -916,7 +917,7 @@
                     e.stopPropagation();
                     if (!confirm('Delete this file. This cannot be undone.')) return;
                     try {
-                        const response = await fetch(scanCheckApiUrl(`/api/record-files/${encodeURIComponent(id)}`), { method: 'DELETE' });
+                        const response = await scanCheckFetch(scanCheckApiUrl(`/api/record-files/${encodeURIComponent(id)}`), { method: 'DELETE' });
                         if (!response.ok) throw new Error();
                     } catch {
                         saveStoredLocalArray(localRecordFilesKey, getStoredLocalArray(localRecordFilesKey).filter(file => file._id !== id));
@@ -1027,7 +1028,7 @@
 
         async function loadFiles() {
             try {
-                const response = await fetch(scanCheckApiUrl('/api/record-files'), { cache: 'no-store' });
+                const response = await scanCheckFetch(scanCheckApiUrl('/api/record-files'), { cache: 'no-store' });
                 if (!response.ok) throw new Error();
                 allFiles = await response.json();
                 saveStoredLocalArray(localRecordFilesKey, allFiles);
@@ -1039,7 +1040,7 @@
 
         async function loadScores() {
             try {
-                const response = await fetch(scanCheckApiUrl('/api/scores'), { cache: 'no-store' });
+                const response = await scanCheckFetch(scanCheckApiUrl('/api/scores'), { cache: 'no-store' });
                 if (!response.ok) throw new Error();
                 allScores = await response.json();
                 saveStoredLocalArray(localScoresKey, allScores);
@@ -1087,7 +1088,7 @@
             }
 
             try {
-                const response = await fetch(scanCheckApiUrl('/api/record-files'), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
+                const response = await scanCheckFetch(scanCheckApiUrl('/api/record-files'), { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
                 if (!response.ok) {
                     allFiles = getStoredLocalArray(localRecordFilesKey);
                     renderFolders();
@@ -1371,7 +1372,7 @@
             const locals = getStoredLocalArray(localRecordFilesKey);
             saveStoredLocalArray(localRecordFilesKey, [...locals, localFolder]);
             try {
-                const response = await fetch(scanCheckApiUrl('/api/record-files'), { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
+                const response = await scanCheckFetch(scanCheckApiUrl('/api/record-files'), { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body) });
                 if (response.ok) { const saved = await response.json(); allFiles.push(saved); return saved; }
             } catch {}
             allFiles.push(localFolder);
