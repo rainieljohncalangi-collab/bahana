@@ -604,7 +604,14 @@
             dropdown.style.display = (dropdown.style.display === "block") ? "none" : "block";
         }
 
-        function logout() {
+        async function logout() {
+            try {
+                await scanCheckFetch(scanCheckApiUrl('/api/auth/logout'), { method: 'POST' });
+            } catch (error) {
+                console.error('Unable to revoke account session:', error);
+            }
+            localStorage.removeItem('currentScanCheckTeacherToken');
+            localStorage.removeItem('currentScanCheckAdminToken');
             localStorage.removeItem('currentScanCheckUser');
             window.location.href = "log.html";
         }
