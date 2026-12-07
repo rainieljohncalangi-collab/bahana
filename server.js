@@ -27,6 +27,8 @@ function getDynamicBaseUrl(req) {
 const oauth2Client = new OAuth2Client(GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI);
 const adminSessions = new Map();
 const adminLoginCodes = new Map();
+const teacherSessions = new Map();
+const teacherLoginCodes = new Map();
 const ADMIN_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const ADMIN_LOGIN_CODE_TTL_MS = 60 * 1000;
 const hasGoogleOAuthConfig = Boolean(
@@ -93,6 +95,7 @@ async function connectToMongo() {
 
         isMongoConnected = true;
         console.log(`✅ Connected to MongoDB database "${mongoose.connection.name}".`);
+        await migrateStudentIndexes();
     } catch (err) {
         isMongoConnected = false;
         console.error('MongoDB connection error:', err.message);
@@ -168,11 +171,13 @@ async function seedAdminAccount() {
 // Legacy quizzes stored as plain numbers (A=0..E=4) are still accepted and
 // normalized to { t: 'MC', a }.
 const quizSchema = new mongoose.Schema({
+    ownerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     title: { type: String, required: true, trim: true, maxlength: 160 },
     answerKey: { type: [mongoose.Schema.Types.Mixed], required: true },
     totalItems: { type: Number, required: true, min: 1, max: 60 },
     isArchived: { type: Boolean, default: false }
 }, { timestamps: true });
+quizSchema.index({ ownerId: 1, createdAt: -1 });
 const Quiz = mongoose.model('Quiz', quizSchema);
 
 // Normalize an answerKey array. Accepts either the legacy plain-number format
@@ -210,6 +215,7 @@ function normalizeAnswerKey(arr) {
 // TTL/expiry index here: score records are retained until an authorized user
 // explicitly deletes them.
 const scoreSchema = new mongoose.Schema({
+    ownerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     teacherAccount: { type: String, trim: true, maxlength: 254, default: '' },
     studentName: { type: String, required: true, trim: true, maxlength: 160 },
     studentNumber: { type: String, trim: true, maxlength: 50, default: '' },
@@ -228,27 +234,53 @@ scoreSchema.index({ createdAt: -1 });
 scoreSchema.index({ quizId: 1, createdAt: -1 });
 scoreSchema.index({ teacherAccount: 1, quizId: 1, createdAt: -1 });
 scoreSchema.index({ section: 1, academicYear: 1, createdAt: -1 });
+scoreSchema.index({ ownerId: 1, quizId: 1, createdAt: -1 });
 const Score = mongoose.model('Score', scoreSchema);
 
 // A record file is a teacher-created container for the students and scores of
 // one section and school year.
 const recordFileSchema = new mongoose.Schema({
+    ownerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
     title: { type: String, required: true, trim: true, maxlength: 160 },
     section: { type: String, required: true, trim: true, maxlength: 100 },
     academicYear: { type: String, required: true, trim: true, maxlength: 30 }
 }, { timestamps: true });
 recordFileSchema.index({ section: 1, academicYear: 1, createdAt: -1 });
+recordFileSchema.index({ ownerId: 1, createdAt: -1 });
 const RecordFile = mongoose.model('RecordFile', recordFileSchema);
 
 const studentSchema = new mongoose.Schema({
-    studentId: { type: String, required: true, unique: true, trim: true, uppercase: true, maxlength: 40 },
+    ownerId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    studentId: { type: String, required: true, trim: true, uppercase: true, maxlength: 40 },
     name: { type: String, required: true, trim: true, maxlength: 160 },
     section: { type: String, trim: true, maxlength: 100, default: '' },
     academicYear: { type: String, trim: true, maxlength: 30, default: '' },
     gender: { type: String, trim: true, maxlength: 20, default: '' }
 }, { timestamps: true });
-studentSchema.index({ name: 1, section: 1, academicYear: 1 }, { unique: true });
+studentSchema.index({ ownerId: 1, studentId: 1 }, { unique: true });
+studentSchema.index({ ownerId: 1, name: 1, section: 1, academicYear: 1 }, { unique: true });
 const Student = mongoose.model('Student', studentSchema);
+
+async function migrateStudentIndexes() {
+    await Student.init();
+    await Student.collection.createIndex(
+        { ownerId: 1, studentId: 1 },
+        { unique: true, name: 'ownerId_1_studentId_1' }
+    );
+    await Student.collection.createIndex(
+        { ownerId: 1, name: 1, section: 1, academicYear: 1 },
+        { unique: true, name: 'ownerId_1_name_1_section_1_academicYear_1' }
+    );
+    const indexes = await Student.collection.indexes();
+    const legacyIndexes = indexes
+        .filter((index) => index.name === 'studentId_1' || index.name === 'name_1_section_1_academicYear_1')
+        .map((index) => index.name);
+
+    for (const indexName of legacyIndexes) {
+        await Student.collection.dropIndex(indexName);
+        console.log(`Removed legacy global student index "${indexName}".`);
+    }
+}
 
 function cleanStudentId(value) {
     return String(value || '').trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
@@ -281,6 +313,35 @@ function createAdminSession(user) {
     return token;
 }
 
+function createTeacherSession(user) {
+    const now = Date.now();
+    for (const [sessionToken, session] of teacherSessions) {
+        if (session.expiresAt <= now) teacherSessions.delete(sessionToken);
+    }
+    const token = crypto.randomBytes(32).toString('hex');
+    teacherSessions.set(token, {
+        userId: String(user._id),
+        expiresAt: now + ADMIN_SESSION_TTL_MS
+    });
+    return token;
+}
+
+function revokeUserSessions(userId) {
+    const targetUserId = String(userId);
+    for (const [token, session] of teacherSessions) {
+        if (session.userId === targetUserId) teacherSessions.delete(token);
+    }
+    for (const [token, session] of adminSessions) {
+        if (session.userId === targetUserId) adminSessions.delete(token);
+    }
+    for (const [code, login] of teacherLoginCodes) {
+        if (login.userId === targetUserId) teacherLoginCodes.delete(code);
+    }
+    for (const [code, login] of adminLoginCodes) {
+        if (login.userId === targetUserId) adminLoginCodes.delete(code);
+    }
+}
+
 function createAdminLoginCode(user) {
     const now = Date.now();
     for (const [loginCode, login] of adminLoginCodes) {
@@ -308,6 +369,64 @@ function serializeUser(user) {
                 : null
         )
     };
+}
+
+function createTeacherLoginCode(user) {
+    const now = Date.now();
+    for (const [loginCode, login] of teacherLoginCodes) {
+        if (login.expiresAt <= now) teacherLoginCodes.delete(loginCode);
+    }
+    const code = crypto.randomBytes(32).toString('hex');
+    teacherLoginCodes.set(code, {
+        userId: String(user._id),
+        expiresAt: now + ADMIN_LOGIN_CODE_TTL_MS
+    });
+    return code;
+}
+
+function accountOwnerFilter(req) {
+    return req.accountUser.role === 'admin' ? {} : { ownerId: req.accountUser._id };
+}
+
+async function requireAccount(req, res, next) {
+    const authorization = req.get('authorization') || '';
+    const match = authorization.match(/^Bearer ([a-f0-9]{64})$/i);
+    if (!match) {
+        return res.status(401).json({ message: 'Please sign in to access account data.' });
+    }
+
+    const token = match[1];
+    let session = adminSessions.get(token);
+    if (session && session.expiresAt <= Date.now()) {
+        adminSessions.delete(token);
+        session = null;
+    }
+    if (!session) {
+        session = teacherSessions.get(token);
+        if (session && session.expiresAt <= Date.now()) {
+            teacherSessions.delete(token);
+            session = null;
+        }
+    }
+    if (!session) {
+        return res.status(401).json({ message: 'Your sign-in has expired. Please sign in again.' });
+    }
+
+    try {
+        const user = await User.findById(session.userId);
+        if (!user || user.isActive === false || (user.role !== 'admin' && user.role !== 'teacher')) {
+            adminSessions.delete(token);
+            teacherSessions.delete(token);
+            return res.status(403).json({ message: 'This account is unavailable.' });
+        }
+        req.accountUser = user;
+        req.accountSessionToken = token;
+        req.accountIsAdmin = user.role === 'admin';
+        next();
+    } catch (err) {
+        console.error('Account authentication error:', err);
+        res.status(500).json({ message: 'Unable to verify your account.' });
+    }
 }
 
 async function requireAdmin(req, res, next) {
@@ -339,7 +458,7 @@ async function requireAdmin(req, res, next) {
     }
 }
 
-app.post('/api/students', requireMongo, async (req, res) => {
+app.post('/api/students', requireMongo, requireAccount, async (req, res) => {
     try {
         const name = typeof req.body.name === 'string' ? req.body.name.trim() : '';
         const section = typeof req.body.section === 'string' ? req.body.section.trim() : '';
@@ -347,15 +466,17 @@ app.post('/api/students', requireMongo, async (req, res) => {
         const gender = typeof req.body.gender === 'string' ? req.body.gender.trim() : '';
         if (!name) return res.status(400).json({ message: 'Student name is required.' });
         const requestedId = cleanStudentId(req.body.studentId);
-        const existing = await Student.findOne({ name, section, academicYear });
+        const ownerId = req.accountUser._id;
+        const studentIdentity = { ownerId, name, section, academicYear };
+        const existing = await Student.findOne(studentIdentity);
         const studentId = existing?.studentId || requestedId || generatedStudentId();
-        const conflict = await Student.findOne({ studentId });
+        const conflict = await Student.findOne({ ownerId, studentId });
         if (conflict && String(conflict._id) !== String(existing?._id)) {
             return res.status(409).json({ message: 'Student ID is already assigned to another student.' });
         }
         const student = await Student.findOneAndUpdate(
-            { name, section, academicYear },
-            { $set: { studentId, name, section, academicYear, gender } },
+            studentIdentity,
+            { $set: { ownerId, studentId, name, section, academicYear, gender } },
             { upsert: true, new: true, setDefaultsOnInsert: true }
         );
         res.status(existing ? 200 : 201).json(student);
@@ -365,16 +486,16 @@ app.post('/api/students', requireMongo, async (req, res) => {
     }
 });
 
-app.get('/api/students/lookup/:studentId', requireMongo, async (req, res) => {
+app.get('/api/students/lookup/:studentId', requireMongo, requireAccount, async (req, res) => {
     const studentId = cleanStudentId(req.params.studentId);
     if (!studentId) return res.status(400).json({ message: 'Student ID is required.' });
-    const student = await Student.findOne({ studentId }).select('studentId name section academicYear gender');
+    const student = await Student.findOne({ ...accountOwnerFilter(req), studentId }).select('studentId name section academicYear gender');
     if (!student) return res.status(404).json({ message: 'Student ID not found.' });
     res.json(student);
 });
 
-app.get('/api/students', requireMongo, async (req, res) => {
-    res.json(await Student.find({}).select('studentId name section academicYear gender').sort({ name: 1 }).lean());
+app.get('/api/students', requireMongo, requireAccount, async (req, res) => {
+    res.json(await Student.find(accountOwnerFilter(req)).select('studentId name section academicYear gender').sort({ name: 1 }).lean());
 });
 
 // ==========================================
@@ -494,7 +615,8 @@ app.get('/auth/google/callback', async (req, res) => {
 
         const frontendBase = process.env.FRONTEND_BASE || getDynamicBaseUrl(req);
         const adminCode = user.role === 'admin' ? createAdminLoginCode(user) : '';
-        const redirectUrl = `${frontendBase}/google-callback.html?id=${encodeURIComponent(user._id)}&username=${encodeURIComponent(user.username)}&email=${encodeURIComponent(user.email)}&role=${encodeURIComponent(user.role)}&profilePic=${encodeURIComponent(profilePic)}${adminCode ? `&adminCode=${encodeURIComponent(adminCode)}` : ''}`;
+        const teacherCode = user.role === 'teacher' ? createTeacherLoginCode(user) : '';
+        const redirectUrl = `${frontendBase}/google-callback.html?id=${encodeURIComponent(user._id)}&username=${encodeURIComponent(user.username)}&email=${encodeURIComponent(user.email)}&role=${encodeURIComponent(user.role)}&profilePic=${encodeURIComponent(profilePic)}${adminCode ? `&adminCode=${encodeURIComponent(adminCode)}` : ''}${teacherCode ? `&teacherCode=${encodeURIComponent(teacherCode)}` : ''}`;
         res.redirect(redirectUrl);
     } catch (err) {
         console.error('Google OAuth callback error:', err);
@@ -549,9 +671,12 @@ app.get('/api/qr', async (req, res) => {
 });
 
 // [A] REGISTER ENDPOINT
-app.get('/api/quizzes', requireMongo, async (req, res) => {
+app.get('/api/quizzes', requireMongo, requireAccount, async (req, res) => {
     try {
-        const filter = req.query.includeArchived === 'true' ? {} : { isArchived: { $ne: true } };
+        const filter = {
+            ...accountOwnerFilter(req),
+            ...(req.query.includeArchived === 'true' ? {} : { isArchived: { $ne: true } })
+        };
         const quizzes = await Quiz.find(filter).sort({ createdAt: -1 }).lean();
         res.setHeader('Cache-Control', 'no-store');
         res.json(quizzes);
@@ -561,7 +686,7 @@ app.get('/api/quizzes', requireMongo, async (req, res) => {
     }
 });
 
-app.post('/api/quizzes', requireMongo, async (req, res) => {
+app.post('/api/quizzes', requireMongo, requireAccount, async (req, res) => {
     try {
         const title = typeof req.body.title === 'string' ? req.body.title.trim() : '';
         const totalItems = Number(req.body.totalItems);
@@ -570,7 +695,7 @@ app.post('/api/quizzes', requireMongo, async (req, res) => {
             !answerKey || answerKey.length !== totalItems) {
             return res.status(400).json({ message: 'Invalid quiz title, item count, or answer key.' });
         }
-        const quiz = await Quiz.create({ title, totalItems, answerKey });
+        const quiz = await Quiz.create({ ownerId: req.accountUser._id, title, totalItems, answerKey });
         res.status(201).json(quiz);
     } catch (err) {
         console.error('Create quiz error:', err);
@@ -578,14 +703,14 @@ app.post('/api/quizzes', requireMongo, async (req, res) => {
     }
 });
 
-app.delete('/api/quizzes/:id', requireMongo, async (req, res) => {
+app.delete('/api/quizzes/:id', requireMongo, requireAccount, async (req, res) => {
     try {
         if (!mongoose.isValidObjectId(req.params.id)) {
             return res.status(400).json({ message: 'Invalid quiz ID.' });
         }
-        const quiz = await Quiz.findById(req.params.id);
+        const quiz = await Quiz.findOne({ _id: req.params.id, ...accountOwnerFilter(req) });
         if (!quiz) return res.status(404).json({ message: 'Quiz not found.' });
-        const submittedScores = await Score.countDocuments({ quizId: String(quiz._id) });
+        const submittedScores = await Score.countDocuments({ quizId: String(quiz._id), ...accountOwnerFilter(req) });
         if (submittedScores > 0) {
             return res.status(409).json({ message: 'This quiz has submitted scores. Archive it instead of deleting it.' });
         }
@@ -597,7 +722,7 @@ app.delete('/api/quizzes/:id', requireMongo, async (req, res) => {
     }
 });
 
-app.put('/api/quizzes/:id', requireMongo, async (req, res) => {
+app.put('/api/quizzes/:id', requireMongo, requireAccount, async (req, res) => {
     try {
 const title = typeof req.body.title === 'string' ? req.body.title.trim() : '';
         const totalItems = Number(req.body.totalItems);
@@ -606,7 +731,14 @@ const title = typeof req.body.title === 'string' ? req.body.title.trim() : '';
             !answerKey || answerKey.length !== totalItems) {
             return res.status(400).json({ message: 'Invalid quiz title, item count, or answer key.' });
         }
-        const quiz = await Quiz.findByIdAndUpdate(req.params.id, { title, totalItems, answerKey }, { new: true, runValidators: true });
+        if (!mongoose.isValidObjectId(req.params.id)) {
+            return res.status(400).json({ message: 'Invalid quiz ID.' });
+        }
+        const quiz = await Quiz.findOneAndUpdate(
+            { _id: req.params.id, ...accountOwnerFilter(req) },
+            { title, totalItems, answerKey },
+            { new: true, runValidators: true }
+        );
         if (!quiz) return res.status(404).json({ message: 'Quiz not found.' });
         res.json(quiz);
     } catch (err) {
@@ -616,9 +748,8 @@ const title = typeof req.body.title === 'string' ? req.body.title.trim() : '';
 
 // Store every OMR scan in MongoDB. No limit or automatic retention period is
 // applied, so records remain available for long-term history.
-app.post('/api/scores', requireMongo, async (req, res) => {
+app.post('/api/scores', requireMongo, requireAccount, async (req, res) => {
     try {
-        const teacherAccount = typeof req.body.teacherAccount === 'string' ? req.body.teacherAccount.trim() : '';
         const studentName = typeof req.body.studentName === 'string' ? req.body.studentName.trim() : '';
         const studentNumber = typeof req.body.studentNumber === 'string' ? req.body.studentNumber.trim() : '';
         const score = Number(req.body.score);
@@ -631,13 +762,34 @@ app.post('/api/scores', requireMongo, async (req, res) => {
 
         if (!studentName || !quizId || !Number.isInteger(score) || !Number.isInteger(totalItems) ||
             totalItems < 1 || score < 0 || score > totalItems ||
-            (req.body.teacherAccount !== undefined && typeof req.body.teacherAccount !== 'string') ||
             (req.body.answers !== undefined && !Array.isArray(req.body.answers)) ||
             answers.some((answer) => answer !== null && (typeof answer !== 'number' || !Number.isFinite(answer)))) {
             return res.status(400).json({ success: false, message: 'Invalid score data.' });
         }
 
-        const savedScore = await Score.create({ teacherAccount, studentName, studentNumber, score, totalItems, quizId, section, academicYear, recordFileId, answers });
+        if (!mongoose.isValidObjectId(quizId)) {
+            return res.status(404).json({ success: false, message: 'Quiz not found in this account.' });
+        }
+        const quiz = await Quiz.findOne({ _id: quizId, ...accountOwnerFilter(req) });
+        if (!quiz) {
+            return res.status(404).json({ success: false, message: 'Quiz not found in this account.' });
+        }
+        const ownerId = quiz.ownerId || null;
+        const owner = ownerId ? await User.findById(ownerId).select('username').lean() : null;
+        const teacherAccount = owner?.username || req.accountUser.username;
+        const savedScore = await Score.create({
+            ownerId,
+            teacherAccount,
+            studentName,
+            studentNumber,
+            score,
+            totalItems,
+            quizId,
+            section,
+            academicYear,
+            recordFileId,
+            answers
+        });
         res.status(201).json({
             success: true,
             message: 'Score saved permanently.',
@@ -649,9 +801,9 @@ app.post('/api/scores', requireMongo, async (req, res) => {
     }
 });
 
-app.get('/api/scores', requireMongo, async (req, res) => {
+app.get('/api/scores', requireMongo, requireAccount, async (req, res) => {
     try {
-        const filter = {};
+        const filter = accountOwnerFilter(req);
         for (const key of ['teacherAccount', 'section', 'academicYear', 'recordFileId', 'quizId']) {
             if (typeof req.query[key] === 'string' && req.query[key].trim()) filter[key] = req.query[key].trim();
         }
@@ -663,21 +815,26 @@ app.get('/api/scores', requireMongo, async (req, res) => {
     }
 });
 
-app.get('/api/scores/item-analysis', requireMongo, async (req, res) => {
+app.get('/api/scores/item-analysis', requireMongo, requireAccount, async (req, res) => {
     try {
         const quizId = typeof req.query.quizId === 'string' ? req.query.quizId.trim() : '';
-        const teacherAccount = typeof req.query.teacherAccount === 'string' ? req.query.teacherAccount.trim() : '';
-        if (!quizId || !teacherAccount) {
-            return res.status(400).json({ message: 'quizId and teacherAccount are required.' });
+        const requestedTeacherAccount = typeof req.query.teacherAccount === 'string' ? req.query.teacherAccount.trim() : '';
+        if (!quizId || !mongoose.isValidObjectId(quizId)) {
+            return res.status(400).json({ message: 'A valid quizId is required.' });
         }
 
-        const quiz = await Quiz.findById(quizId).lean();
+        const scope = accountOwnerFilter(req);
+        const quiz = await Quiz.findOne({ _id: quizId, ...scope }).lean();
         if (!quiz) return res.status(404).json({ message: 'Examination not found.' });
 
         const answerKey = normalizeAnswerKey(quiz.answerKey);
         if (!answerKey) return res.status(422).json({ message: 'The examination answer key is invalid.' });
 
-        const scores = await Score.find({ quizId, teacherAccount }).sort({ createdAt: -1 }).lean();
+        const scoreFilter = { ...scope, quizId };
+        if (req.accountIsAdmin && requestedTeacherAccount) {
+            scoreFilter.teacherAccount = requestedTeacherAccount;
+        }
+        const scores = await Score.find(scoreFilter).sort({ createdAt: -1 }).lean();
         const labels = ['A', 'B', 'C', 'D', 'E'];
         const items = answerKey.map((key, index) => {
             const distractorAnalysis = { A: 0, B: 0, C: 0, D: 0, E: 0, Blank: 0 };
@@ -709,7 +866,12 @@ app.get('/api/scores/item-analysis', requireMongo, async (req, res) => {
         });
 
         res.setHeader('Cache-Control', 'no-store');
-        res.json({ quizId, teacherAccount, totalStudentsScanned: scores.length, items });
+        res.json({
+            quizId,
+            teacherAccount: req.accountIsAdmin ? requestedTeacherAccount : req.accountUser.username,
+            totalStudentsScanned: scores.length,
+            items
+        });
     } catch (err) {
         console.error('Score item analysis error:', err);
         res.status(500).json({ message: 'Unable to calculate item analysis.' });
@@ -717,14 +879,16 @@ app.get('/api/scores/item-analysis', requireMongo, async (req, res) => {
 });
 
 // Live item analysis from submitted per-question answers.
-app.get('/api/item-analysis', requireMongo, async (req, res) => {
+app.get('/api/item-analysis', requireMongo, requireAccount, async (req, res) => {
     try {
         const quizId = typeof req.query.quizId === 'string' ? req.query.quizId.trim() : '';
         const section = typeof req.query.section === 'string' ? req.query.section.trim() : '';
         if (!quizId) return res.status(400).json({ message: 'quizId is required.' });
-        const quiz = await Quiz.findById(quizId).lean();
+        if (!mongoose.isValidObjectId(quizId)) return res.status(400).json({ message: 'Invalid quizId.' });
+        const scope = accountOwnerFilter(req);
+        const quiz = await Quiz.findOne({ _id: quizId, ...scope }).lean();
         if (!quiz) return res.status(404).json({ message: 'Examination not found.' });
-        const filter = { quizId };
+        const filter = { ...scope, quizId };
         if (section) filter.section = section;
         const scores = await Score.find(filter).sort({ score: -1, createdAt: 1 }).lean();
         const attempts = scores.filter((s) => Array.isArray(s.answers) && s.answers.length);
@@ -758,12 +922,21 @@ app.get('/api/item-analysis', requireMongo, async (req, res) => {
 });
 
 // Delete every score belonging to one dashboard folder.
-app.delete('/api/scores/folder', requireMongo, async (req, res) => {
+app.delete('/api/scores/folder', requireMongo, requireAccount, async (req, res) => {
     try {
         const section = typeof req.body.section === 'string' ? req.body.section.trim() : '';
         const academicYear = typeof req.body.academicYear === 'string' ? req.body.academicYear.trim() : '';
         const quizId = typeof req.body.quizId === 'string' ? req.body.quizId.trim() : '';
-        const filter = quizId ? { quizId } : { section, academicYear };
+        const filter = { ...accountOwnerFilter(req) };
+        if (quizId) {
+            if (!mongoose.isValidObjectId(quizId)) return res.status(400).json({ message: 'Invalid quiz ID.' });
+            const quiz = await Quiz.findOne({ _id: quizId, ...accountOwnerFilter(req) }).select('_id').lean();
+            if (!quiz) return res.status(404).json({ message: 'Quiz not found in this account.' });
+            filter.quizId = quizId;
+        } else {
+            filter.section = section;
+            filter.academicYear = academicYear;
+        }
         const result = await Score.deleteMany(filter);
         res.json({ message: 'Folder scores deleted.', deletedCount: result.deletedCount });
     } catch (err) {
@@ -772,39 +945,77 @@ app.delete('/api/scores/folder', requireMongo, async (req, res) => {
     }
 });
 
-app.delete('/api/scores/:id', requireMongo, async (req, res) => {
+app.delete('/api/scores/:id', requireMongo, requireAccount, async (req, res) => {
     try {
         if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ message: 'Invalid score ID.' });
-        const result = await Score.deleteOne({ _id: req.params.id });
+        const result = await Score.deleteOne({ _id: req.params.id, ...accountOwnerFilter(req) });
         if (!result.deletedCount) return res.status(404).json({ message: 'Score record not found.' });
         res.json({ message: 'Score deleted.' });
     } catch (err) { res.status(500).json({ message: 'Unable to delete score.' }); }
 });
 
-app.get('/api/record-files', requireMongo, async (req, res) => {
+app.get('/api/record-files', requireMongo, requireAccount, async (req, res) => {
     try {
         res.setHeader('Cache-Control', 'no-store');
-        res.json(await RecordFile.find().sort({ createdAt: -1 }).lean());
+        res.json(await RecordFile.find(accountOwnerFilter(req)).sort({ createdAt: -1 }).lean());
     }
     catch (err) { res.status(500).json({ message: 'Unable to load record files.' }); }
 });
 
-app.post('/api/record-files', requireMongo, async (req, res) => {
+app.post('/api/record-files', requireMongo, requireAccount, async (req, res) => {
     try {
         const title = typeof req.body.title === 'string' ? req.body.title.trim() : '';
         const section = typeof req.body.section === 'string' ? req.body.section.trim() : '';
         const academicYear = typeof req.body.academicYear === 'string' ? req.body.academicYear.trim() : '';
         if (!title || !section || !academicYear) return res.status(400).json({ message: 'File name, section, and school year are required.' });
-        res.status(201).json(await RecordFile.create({ title, section, academicYear }));
+        res.status(201).json(await RecordFile.create({
+            ownerId: req.accountUser._id,
+            title,
+            section,
+            academicYear
+        }));
     } catch (err) { res.status(500).json({ message: 'Unable to create record file.' }); }
 });
 
-app.delete('/api/record-files/:id', requireMongo, async (req, res) => {
+app.delete('/api/record-files/:id', requireMongo, requireAccount, async (req, res) => {
     try {
-        const deleted = await RecordFile.findByIdAndDelete(req.params.id);
+        if (!mongoose.isValidObjectId(req.params.id)) {
+            return res.status(400).json({ message: 'Invalid record file ID.' });
+        }
+        const deleted = await RecordFile.findOneAndDelete({
+            _id: req.params.id,
+            ...accountOwnerFilter(req)
+        });
         if (!deleted) return res.status(404).json({ message: 'Record file not found.' });
         res.json({ message: 'Record file deleted.' });
     } catch (err) { res.status(400).json({ message: 'Invalid record file ID.' }); }
+});
+
+app.post('/api/teacher/auth/exchange', requireMongo, async (req, res) => {
+    const code = typeof req.body.code === 'string' ? req.body.code : '';
+    const login = teacherLoginCodes.get(code);
+    teacherLoginCodes.delete(code);
+    if (!login || login.expiresAt <= Date.now()) {
+        return res.status(401).json({ message: 'Teacher sign-in code is invalid or expired.' });
+    }
+
+    try {
+        const user = await User.findById(login.userId);
+        if (!user || user.role !== 'teacher' || user.isActive === false) {
+            return res.status(403).json({ message: 'Teacher account is unavailable.' });
+        }
+        res.setHeader('Cache-Control', 'no-store');
+        res.json({ accessToken: createTeacherSession(user) });
+    } catch (err) {
+        console.error('Teacher sign-in exchange error:', err);
+        res.status(500).json({ message: 'Unable to complete teacher sign-in.' });
+    }
+});
+
+app.post('/api/auth/logout', requireMongo, requireAccount, (req, res) => {
+    teacherSessions.delete(req.accountSessionToken);
+    adminSessions.delete(req.accountSessionToken);
+    res.json({ message: 'Account session ended.' });
 });
 
 app.post('/api/admin/auth/exchange', requireMongo, async (req, res) => {
@@ -883,7 +1094,12 @@ app.post('/api/admin/quizzes', requireMongo, requireAdmin, async (req, res) => {
             !answerKey || answerKey.length !== totalItems) {
             return res.status(400).json({ message: 'Invalid quiz title, item count, or answer key.' });
         }
-        const quiz = await Quiz.create({ title, totalItems, answerKey });
+        const quiz = await Quiz.create({
+            ownerId: req.adminUser._id,
+            title,
+            totalItems,
+            answerKey
+        });
         res.status(201).json({ id: String(quiz._id), title: quiz.title, totalItems: quiz.totalItems });
     } catch (err) {
         console.error('Admin create quiz error:', err);
@@ -980,6 +1196,7 @@ app.patch('/api/admin/users/:id', requireMongo, requireAdmin, async (req, res) =
         user.isActive = body.isActive;
 
         await user.save();
+        if (!user.isActive) revokeUserSessions(user._id);
         res.json({ user: serializeUser(user) });
     } catch (err) {
         console.error('Admin teacher status update error:', err);
@@ -1004,6 +1221,7 @@ app.post('/api/admin/users/:id/reset-password', requireMongo, requireAdmin, asyn
 
         user.password = await bcrypt.hash(password, 12);
         await user.save();
+        revokeUserSessions(user._id);
         res.json({ message: 'Teacher password reset successfully.' });
     } catch (err) {
         console.error('Admin password reset error:', err);
@@ -1025,6 +1243,7 @@ app.delete('/api/admin/users/:id', requireMongo, requireAdmin, async (req, res) 
             return res.status(403).json({ message: 'Only teacher accounts can be deleted here.' });
         }
 
+        revokeUserSessions(user._id);
         await user.deleteOne();
         res.json({ message: 'Teacher account deleted.' });
     } catch (err) {
@@ -1126,6 +1345,9 @@ app.post('/api/login', async (req, res) => {
         if (user.role === 'admin') {
             res.setHeader('Cache-Control', 'no-store');
             response.adminAccessToken = createAdminSession(user);
+        } else {
+            res.setHeader('Cache-Control', 'no-store');
+            response.teacherAccessToken = createTeacherSession(user);
         }
         res.status(200).json(response);
 
@@ -1233,6 +1455,9 @@ app.post('/api/google-login', requireMongo, async (req, res) => {
         if (user.role === 'admin') {
             res.setHeader('Cache-Control', 'no-store');
             response.adminAccessToken = createAdminSession(user);
+        } else {
+            res.setHeader('Cache-Control', 'no-store');
+            response.teacherAccessToken = createTeacherSession(user);
         }
         res.status(200).json(response);
     } catch (err) {
