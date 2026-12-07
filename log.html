@@ -3,7 +3,11 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ScanCheck: QR-Based Answer Evaluation System</title>
+    <title>TestSync</title>
+    <meta name="description" content="TestSync is a QR-based answer evaluation system for teachers.">
+    <meta property="og:title" content="TestSync">
+    <meta property="og:description" content="A QR-based answer evaluation system for teachers.">
+    <meta property="og:type" content="website">
    
     <style>
         * {
@@ -496,13 +500,14 @@
     <script src="api.js"></script>
     <script>
         function redirectForUser(user) {
-            if (user && user.role === "admin") {
+            if (user && user.role === "admin" && localStorage.getItem('currentScanCheckAdminToken')) {
                 window.location.href = "admin.html";
-            } else if (user && user.role === "teacher") {
+            } else if (user && user.role === "teacher" && localStorage.getItem('currentScanCheckTeacherToken')) {
                 window.location.href = "dashboard.html";
             } else {
                 localStorage.removeItem("currentScanCheckUser");
                 localStorage.removeItem("currentScanCheckAdminToken");
+                localStorage.removeItem("currentScanCheckTeacherToken");
                 window.location.href = "log.html";
             }
         }
@@ -575,9 +580,19 @@
                     return;
                 }
 
+                if (data.user.role === "teacher" && typeof data.teacherAccessToken !== 'string') {
+                    errorDisplay.innerText = 'Secure account sign-in was not completed. Please try again.';
+                    return;
+                }
+                if (data.user.role === "admin" && typeof data.adminAccessToken !== 'string') {
+                    errorDisplay.innerText = 'Secure administrator sign-in was not completed. Please try again.';
+                    return;
+                }
+
                 // Save the user data in localStorage to keep the login persistent.
                 localStorage.setItem('currentScanCheckUser', JSON.stringify(data.user));
                 if (data.user.role === "admin") {
+                    localStorage.removeItem('currentScanCheckTeacherToken');
                     if (typeof data.adminAccessToken === 'string') {
                         localStorage.setItem('currentScanCheckAdminToken', data.adminAccessToken);
                     } else {
@@ -586,10 +601,12 @@
                     window.location.href = "admin.html";
                 } else if (data.user.role === "teacher") {
                     localStorage.removeItem('currentScanCheckAdminToken');
+                    localStorage.setItem('currentScanCheckTeacherToken', data.teacherAccessToken);
                     window.location.href = "dashboard.html";
                 } else {
                     localStorage.removeItem("currentScanCheckUser");
                     localStorage.removeItem('currentScanCheckAdminToken');
+                    localStorage.removeItem('currentScanCheckTeacherToken');
                     window.location.href = "log.html";
                 }
 
