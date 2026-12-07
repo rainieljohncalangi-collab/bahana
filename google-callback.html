@@ -33,6 +33,7 @@
         const role = getQueryParam('role');
         const profilePic = getQueryParam('profilePic');
         const adminCode = getQueryParam('adminCode');
+        const teacherCode = getQueryParam('teacherCode');
         const messageEl = document.getElementById('message');
         const continueBtn = document.getElementById('continueBtn');
 
@@ -59,12 +60,40 @@
                         throw new Error(data.message || 'Admin sign-in could not be verified.');
                     }
                     localStorage.setItem('currentScanCheckAdminToken', data.accessToken);
+                    localStorage.removeItem('currentScanCheckTeacherToken');
                 } catch (error) {
                     localStorage.removeItem('currentScanCheckAdminToken');
                     messageEl.innerText = error.message || 'Unable to verify admin sign-in.';
                     return;
                 }
+            } else if (role === 'teacher') {
+                if (!teacherCode) {
+                    messageEl.innerText = 'Teacher sign-in could not be verified. Please sign in again.';
+                    return;
+                }
+                try {
+                    const response = await fetch(window.scanCheckApiUrl('/api/teacher/auth/exchange'), {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ code: teacherCode })
+                    });
+                    const data = await response.json();
+                    if (!response.ok || typeof data.accessToken !== 'string') {
+                        throw new Error(data.message || 'Teacher sign-in could not be verified.');
+                    }
+                    localStorage.setItem('currentScanCheckTeacherToken', data.accessToken);
+                    localStorage.removeItem('currentScanCheckAdminToken');
+                } catch (error) {
+                    localStorage.removeItem('currentScanCheckTeacherToken');
+                    messageEl.innerText = error.message || 'Unable to verify teacher sign-in.';
+                    return;
+                }
             } else {
+                messageEl.innerText = 'This account type is not supported.';
+                return;
+            }
+
+            if (role !== 'admin') {
                 localStorage.removeItem('currentScanCheckAdminToken');
             }
 
