@@ -384,7 +384,7 @@
 
     async function loadQuizzes() {
       try {
-        const resp = await fetch(scanCheckApiUrl('/api/quizzes'), { cache: 'no-store' });
+        const resp = await scanCheckFetch(scanCheckApiUrl('/api/quizzes'), { cache: 'no-store' });
         if (!resp.ok) return;
         const quizzes = await resp.json();
         quizTitles = {};
@@ -476,7 +476,7 @@
             event.stopPropagation();
             if (!confirm('Burahin ang score record na ito?')) return;
             try {
-              const response = await fetch(scanCheckApiUrl('/api/scores/' + encodeURIComponent(button.dataset.scoreId)), { method: 'DELETE' });
+              const response = await scanCheckFetch(scanCheckApiUrl('/api/scores/' + encodeURIComponent(button.dataset.scoreId)), { method: 'DELETE' });
               const body = await response.json().catch(() => ({}));
               if (!response.ok) throw new Error(body.message || 'Hindi mabura ang record.');
               loadScores();
@@ -489,7 +489,7 @@
           const count = folder.entries.length;
           if (!confirm(`Burahin lahat ng ${count} score(s) sa folder na ito?`)) return;
           try {
-            const response = await fetch(scanCheckApiUrl('/api/scores/folder'), {
+            const response = await scanCheckFetch(scanCheckApiUrl('/api/scores/folder'), {
               method: 'DELETE',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ quizId: event.currentTarget.dataset.quizId })
@@ -508,7 +508,7 @@
     function loadScores() {
       if (scoresRequest) return scoresRequest;
       syncHint.textContent = 'Loading…';
-      scoresRequest = fetch(scanCheckApiUrl('/api/scores'), { cache: 'no-store' })
+      scoresRequest = scanCheckFetch(scanCheckApiUrl('/api/scores'), { cache: 'no-store' })
         .then(async (resp) => {
           if (!resp.ok) {
             const body = await resp.json().catch(() => ({}));
