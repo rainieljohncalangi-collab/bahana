@@ -742,7 +742,7 @@
 
         document.getElementById('logoutButton').addEventListener('click', function() {
             const logoutRequest = adminAccessToken
-                ? fetch(window.scanCheckApiUrl('/api/admin/auth/logout'), {
+                ? scanCheckFetch(window.scanCheckApiUrl('/api/admin/auth/logout'), {
                     method: 'POST',
                     headers: { Authorization: `Bearer ${adminAccessToken}` }
                 })
@@ -750,6 +750,7 @@
             logoutRequest.catch((error) => console.error('Unable to revoke admin session:', error)).finally(() => {
                 localStorage.removeItem('currentScanCheckUser');
                 localStorage.removeItem('currentScanCheckAdminToken');
+                localStorage.removeItem('currentScanCheckTeacherToken');
                 window.location.href = 'log.html';
             });
         });
@@ -758,7 +759,7 @@
             const valueElement = document.getElementById(valueId);
             const statusElement = document.getElementById(statusId);
             try {
-                const response = await fetch(window.scanCheckApiUrl(endpoint), { cache: 'no-store' });
+                const response = await scanCheckFetch(window.scanCheckApiUrl(endpoint), { cache: 'no-store' });
                 if (!response.ok) {
                     throw new Error(`${label} request failed (${response.status}).`);
                 }
@@ -789,7 +790,7 @@
             const headers = Object.assign({}, requestOptions.headers || {}, {
                 Authorization: `Bearer ${adminAccessToken}`
             });
-            const response = await fetch(window.scanCheckApiUrl(endpoint), Object.assign({}, requestOptions, {
+            const response = await scanCheckFetch(window.scanCheckApiUrl(endpoint), Object.assign({}, requestOptions, {
                 headers,
                 cache: 'no-store'
             }));
@@ -928,7 +929,7 @@
 
         async function loadAdminAnalysisQuizzes() {
             try {
-                const response = await fetch(window.scanCheckApiUrl('/api/quizzes?includeArchived=true'));
+                const response = await scanCheckFetch(window.scanCheckApiUrl('/api/quizzes?includeArchived=true'));
                 if (!response.ok) throw new Error(`Quiz request failed (${response.status}).`);
                 const quizzes = await response.json();
                 if (!Array.isArray(quizzes)) throw new Error('The server returned an invalid quiz list.');
@@ -954,7 +955,7 @@
             if (!adminAnalysisQuiz.value) return;
 
             try {
-                const response = await fetch(window.scanCheckApiUrl('/api/scores'));
+                const response = await scanCheckFetch(window.scanCheckApiUrl('/api/scores'));
                 if (!response.ok) throw new Error(`Scores request failed (${response.status}).`);
                 const scores = await response.json();
                 if (!Array.isArray(scores)) throw new Error('The server returned an invalid score list.');
@@ -998,7 +999,7 @@
             if (adminAnalysisSection.value) url.searchParams.set('section', adminAnalysisSection.value);
 
             try {
-                const response = await fetch(url);
+                const response = await scanCheckFetch(url);
                 const data = await response.json();
                 if (!response.ok) {
                     adminAnalysisMessage.textContent = data.message || 'Unable to load analysis.';
@@ -1165,10 +1166,26 @@
         }
 
         function getAdminStudentFolders() {
-            let rosters = {}, files = [], ids = {};
-            try { rosters = JSON.parse(localStorage.getItem('scancheck_student_rosters') || '{}'); } catch (error) {}
-            try { files = JSON.parse(localStorage.getItem('scancheck_local_record_files') || '[]'); } catch (error) {}
-            try { ids = JSON.parse(localStorage.getItem('scancheck_student_ids') || '{}'); } catch (error) {}
+            function readAllAccountValues(baseKey, expectedType) {
+                const combined = expectedType === 'array' ? [] : {};
+                for (let index = 0; index < localStorage.length; index += 1) {
+                    const key = localStorage.key(index);
+                    if (typeof key !== 'string' || (key !== baseKey && !key.startsWith(`${baseKey}_`))) continue;
+                    try {
+                        const value = JSON.parse(localStorage.getItem(key));
+                        if (expectedType === 'array' && Array.isArray(value)) combined.push(...value);
+                        if (expectedType === 'object' && value && typeof value === 'object' && !Array.isArray(value)) {
+                            Object.assign(combined, value);
+                        }
+                    } catch (error) {
+                        console.error(`Unable to read local ${baseKey} data:`, error);
+                    }
+                }
+                return combined;
+            }
+            const rosters = readAllAccountValues('scancheck_student_rosters', 'object');
+            const files = readAllAccountValues('scancheck_local_record_files', 'array');
+            const ids = readAllAccountValues('scancheck_student_ids', 'object');
             const folders = new Map();
             Object.entries(rosters).forEach(([key, names]) => {
                 const cleanKey = key.replace(/::(boys|girls)$/, '');
@@ -1201,17 +1218,18 @@
             const folder = folders[Number(choice) - 1];
             if (!folder) { alert('Invalid folder selection.'); return; }
             if (!folder.students.length) { alert('This folder has no student names yet.'); return; }
-            const ids = JSON.parse(localStorage.getItem('scancheck_student_ids') || '{}');
+            const studentIdsKey = scanCheckUserStorageKey('scancheck_student_ids');
+            const ids = JSON.parse(localStorage.getItem(studentIdsKey) || '{}');
             try {
                 for (const student of folder.students) {
                     if (student.studentId) continue;
-                    const response = await fetch(window.scanCheckApiUrl('/api/students'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: student.name, section: student.section, academicYear: folder.academicYear }) });
+                    const response = await scanCheckFetch(window.scanCheckApiUrl('/api/students'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: student.name, section: student.section, academicYear: folder.academicYear }) });
                     if (!response.ok) throw new Error('Unable to assign a student ID.');
                     const saved = await response.json();
                     student.studentId = saved.studentId;
                     ids[`${student.name}|${student.section}|${folder.academicYear}`] = saved.studentId;
                 }
-                localStorage.setItem('scancheck_student_ids', JSON.stringify(ids));
+                localStorage.setItem(studentIdsKey, JSON.stringify(ids));
             } catch (error) { alert(error.message); return; }
             const counts = { MC: 0, TF: 0, YN: 0 };
             const typeOrder = [];
