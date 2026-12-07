@@ -1,0 +1,974 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TestSync Official OMR Generator</title>
+  <style>
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f4f5f7; font-family: 'Segoe UI', Tahoma, sans-serif; }
+
+    .print-controls {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      align-items: stretch; gap: 12px; padding: 16px; background: #fff; border-bottom: 4px solid #800000;
+      position: sticky; top: 0; z-index: 1000; box-shadow: 0 4px 10px rgba(0,0,0,0.1);
+    }
+    .print-controls.is-collapsed { display: none; }
+    .controls-toggle { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 1100; width: 42px; height: 30px; padding: 0 0 3px; border: 0; border-radius: 0 0 16px 16px; background: linear-gradient(180deg, #a51d22, #700000); color: #fff; cursor: pointer; font-family: Arial, sans-serif; font-size: 17px; font-weight: 900; line-height: 25px; box-shadow: 0 3px 8px rgba(80,0,0,.3); transition: width .2s ease, height .2s ease, background .2s ease, box-shadow .2s ease; }
+    .controls-toggle:hover { width: 48px; height: 34px; background: linear-gradient(180deg, #c52a30, #800000); box-shadow: 0 5px 12px rgba(80,0,0,.4); }
+    .controls-toggle:focus-visible { outline: 3px solid rgba(128,0,0,.3); outline-offset: 3px; }
+    .print-controls:not(.is-collapsed) + .controls-toggle { width: 26px; height: 18px; border-radius: 0 0 10px 10px; font-size: 11px; line-height: 15px; }
+    .print-controls:not(.is-collapsed) + .controls-toggle:hover { width: 32px; height: 22px; }
+    .print-controls.is-collapsed + .controls-toggle::after { content: ''; position: fixed; top: 0; left: 50%; width: 100vw; height: 4px; transform: translateX(-50%); background: #800000; box-shadow: 0 2px 5px rgba(0,0,0,.14); pointer-events: none; }
+    .print-controls:not(.is-collapsed) + .controls-toggle { position: fixed; margin-top: 0; }
+    .control-section { min-width: 0; padding: 12px; border: 1px solid #e1e1e1; border-radius: 8px; background: #fff; }
+    .control-section h2 { margin: 0 0 10px; }
+    .section-toggle { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; height: auto; padding: 0; border: 0; background: transparent; color: #333; cursor: pointer; font: inherit; font-size: 13px; font-weight: bold; letter-spacing: .04em; text-align: left; text-transform: uppercase; }
+    .section-toggle:focus-visible { outline: 2px solid #800000; outline-offset: 3px; border-radius: 3px; }
+    .section-toggle::after { content: '\25B2'; color: #800000; font-size: 12px; transition: transform .2s ease; }
+    .control-section.collapsed .section-toggle::after { transform: rotate(180deg); }
+    .control-section.collapsed h2 { margin-bottom: 0; }
+    .control-section.collapsed > :not(h2) { display: none; }
+    .group { display: flex; min-width: 0; flex-direction: column; gap: 5px; }
+    .quarter-students, .question-grid, .print-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .quarter-students[hidden] { display: none; }
+    .print-controls label { font-weight: bold; font-size: 11px; color: #800000; text-transform: uppercase; }
+    .print-controls input, .print-controls select, .print-controls button {
+      width: 100%; min-width: 0; height: 38px; border: 1px solid #ccc; border-radius: 6px; padding: 0 10px; font: inherit;
+    }
+    .input-num { text-align: center; font-weight: bold; }
+    .print-controls button { align-self: end; background: #800000; color: #fff; border: none; cursor: pointer; font-weight: bold; transition: 0.2s; }
+    .print-controls .section-toggle { width: 100%; height: auto; padding: 0; background: transparent; color: #333; font-weight: bold; }
+    .print-controls .section-toggle:hover { background: transparent; color: #333; }
+    .print-controls button:hover { background: #a51d22; }
+    .total-badge { align-self: end; padding: 8px 0; color: #800000; font-size: 16px; font-weight: bold; }
+
+    #printArea {
+      display: grid;
+      margin: 20px auto;
+      background: #eee; /* Light gray background to see sheets clearly */
+      width: 216mm;
+    }
+    .short { height: 279mm; } .long { height: 330mm; } .a4 { width: 210mm; height: 297mm; }
+    #printArea.long { width: 100%; max-width: 100%; margin-left: auto; margin-right: auto; overflow: visible; }
+    #printArea.a4 { width: 210mm; }
+
+    /* Give every selected sheet its real physical paper size.  Without this,
+       browsers normally print using the printer's default (often A4/Letter)
+       and split a Long Bond quarter sheet across two pages. */
+    @page short-sheet { size: 216mm 279mm; margin: 0; }
+    @page long-sheet  { size: 216mm 330mm; margin: 0; }
+    @page a4-sheet    { size: 210mm 297mm; margin: 0; }
+    #printArea.short { page: short-sheet; }
+    #printArea.long  { page: long-sheet; }
+    #printArea.a4    { page: a4-sheet; }
+
+    /* True 2x2 Grid for Quarter Mode */
+    .mode-quarter {
+      grid-template-columns: 1fr 1fr;
+      grid-template-rows: 1fr 1fr;
+      padding: 2mm;
+      gap: 2mm;
+      align-items: stretch;
+      overflow: hidden;
+    }
+    .mode-quarter svg { width: 100%; height: 100%; min-width: 0; min-height: 0; }
+    .multi-page { display: block !important; height: auto !important; }
+    .print-page { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; width: 216mm; height: 279mm; gap: 1mm; padding: 1mm; overflow: hidden; box-sizing: border-box; break-after: page; page-break-after: always; break-inside: avoid; page-break-inside: avoid; }
+    .multi-page.short .print-page { page: short-sheet; }
+    .multi-page.long .print-page { width: 100%; max-width: 216mm; height: 330mm; margin-left: auto; margin-right: auto; padding: 0; gap: 0; overflow: visible; page: long-sheet; }
+    .multi-page.a4 .print-page { width: 210mm; height: 297mm; page: a4-sheet; }
+    .print-page:last-child { break-after: auto; page-break-after: auto; }
+    .mode-whole { grid-template-columns: 1fr; grid-template-rows: 1fr; padding: 8mm; }
+
+    @media (max-width: 640px) {
+      .print-controls { grid-template-columns: 1fr; padding: 10px; }
+      .control-section { padding: 10px; }
+      #printArea { width: 100%; height: auto; aspect-ratio: 216 / 279; overflow: hidden; }
+      #printArea.multi-page { aspect-ratio: auto; }
+      #printArea.multi-page .print-page { width: 100%; height: auto; aspect-ratio: 216 / 279; }
+      #printArea.long, #printArea.multi-page.long { width: 100%; max-width: 100%; margin-left: auto; margin-right: auto; padding-left: 0; padding-right: 0; aspect-ratio: 216 / 330; overflow: visible; }
+      #printArea.a4 { aspect-ratio: 210 / 297; }
+      #printArea.a4 { width: 210mm; }
+      #printArea.multi-page.long .print-page { width: 100%; max-width: 216mm; margin-left: auto; margin-right: auto; padding-left: 0; padding-right: 0; aspect-ratio: 216 / 330; overflow: visible; }
+      #printArea.multi-page.a4 .print-page { aspect-ratio: 210 / 297; }
+    }
+
+    svg {
+      display: block;
+      width: 100%;
+      height: auto;
+      background: #fff;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.1);
+    }
+
+    @media print {
+      body { background: #fff; }
+      .print-controls, .controls-toggle { display: none; }
+      #printArea { margin: 0; border: none; padding: 5mm; gap: 3mm; background: #fff; overflow: hidden; }
+      #printArea.a4 { padding: 2mm; }
+      #printArea.mode-quarter { break-after: page; page-break-after: always; break-inside: avoid; page-break-inside: avoid; }
+      #printArea.multi-page .print-page { break-before: page; break-after: page; page-break-before: always; page-break-after: always; }
+      #printArea.multi-page .print-page:first-child { break-before: auto; page-break-before: auto; }
+      #printArea.multi-page.mode-quarter { break-after: auto !important; page-break-after: auto !important; }
+      #printArea.multi-page { margin: 0 !important; padding: 0 !important; gap: 0 !important; }
+      #printArea.multi-page .print-page { padding: 1mm; gap: 1mm; overflow: hidden; }
+      #printArea.multi-page.short .print-page { width: 216mm !important; height: 279mm !important; }
+      #printArea.multi-page.short .print-page { page: short-sheet; }
+      #printArea.multi-page.long .print-page { width: 216mm !important; height: 330mm !important; padding: 0; gap: 0; page: long-sheet; }
+      #printArea.multi-page.a4 .print-page { width: 210mm !important; height: 297mm !important; page: a4-sheet; }
+      svg { box-shadow: none; border: 0.1px solid #ccc; }
+    }
+    .qr-right { image-rendering: crisp-edges; shape-rendering: crispEdges; }
+    .t-warning { fill: #d00; }
+  </style>
+</head>
+<body>
+
+<div class="print-controls">
+  <section class="control-section">
+    <h2><button class="section-toggle" type="button" aria-expanded="true" aria-controls="studentsControls">Students</button></h2>
+    <div id="studentsControls" class="quarter-students">
+      <div class="group"><label>Quarter 1 Name</label><input id="quarterName1" type="text" placeholder="Student name" oninput="render()"></div>
+      <div class="group"><label>Quarter 1 Section</label><input id="quarterSection1" type="text" placeholder="Section" oninput="render()"></div>
+      <div class="group"><label>Quarter 2 Name</label><input id="quarterName2" type="text" placeholder="Student name" oninput="render()"></div>
+      <div class="group"><label>Quarter 2 Section</label><input id="quarterSection2" type="text" placeholder="Section" oninput="render()"></div>
+      <div class="group"><label>Quarter 3 Name</label><input id="quarterName3" type="text" placeholder="Student name" oninput="render()"></div>
+      <div class="group"><label>Quarter 3 Section</label><input id="quarterSection3" type="text" placeholder="Section" oninput="render()"></div>
+      <div class="group"><label>Quarter 4 Name</label><input id="quarterName4" type="text" placeholder="Student name" oninput="render()"></div>
+      <div class="group"><label>Quarter 4 Section</label><input id="quarterSection4" type="text" placeholder="Section" oninput="render()"></div>
+    </div>
+  </section>
+
+  <section class="control-section">
+    <h2><button class="section-toggle" type="button" aria-expanded="true" aria-controls="questionsControls">Questions</button></h2>
+    <div id="questionsControls" class="question-grid">
+      <div class="group"><label>MC (A-E)</label><input id="mc" class="input-num" type="number" min="0" max="60" value="20" oninput="render(this)"></div>
+      <div class="group"><label>T/F</label><input id="tf" class="input-num" type="number" min="0" max="60" value="10" oninput="render(this)"></div>
+      <div class="group"><label>Y/N</label><input id="yn" class="input-num" type="number" min="0" max="60" value="0" oninput="render(this)"></div>
+      <div class="group"><label>1st Type</label><select id="typeOrder1" onchange="changeTypeOrder(this)"><option value="MC" selected>Multiple Choice</option><option value="TF">True / False</option><option value="YN">Yes / No</option></select></div>
+      <div class="group"><label>2nd Type</label><select id="typeOrder2" onchange="changeTypeOrder(this)"><option value="TF" selected>True / False</option><option value="MC">Multiple Choice</option><option value="YN">Yes / No</option></select></div>
+      <div class="group"><label>3rd Type</label><select id="typeOrder3" onchange="changeTypeOrder(this)"><option value="YN" selected>Yes / No</option><option value="MC">Multiple Choice</option><option value="TF">True / False</option></select></div>
+    </div>
+  </section>
+
+  <section class="control-section">
+    <h2><button class="section-toggle" type="button" aria-expanded="true" aria-controls="printSetupControls">Print Setup</button></h2>
+    <div id="printSetupControls" class="print-options">
+      <div class="group"><label>Start #</label><input id="startNum" class="input-num" type="number" value="1" oninput="render()"></div>
+      <div class="group"><label>Bond Paper</label><select id="paperSize" onchange="changePaperSize(this.value)"><option value="short">Short Bond</option><option value="long">Long Bond</option><option value="a4">A4</option></select></div>
+      <div class="group"><label>Layout Mode</label><select id="layoutMode" onchange="updateItems(); render();"><option value="quarter" selected>4-in-1 (Quarter - Max 60)</option></select></div>
+      <div class="group"><label>Total (Max 60)</label><div id="totalBadge" class="total-badge">0/60</div></div>
+      <button onclick="window.print()">PRINT</button>
+    </div>
+  </section>
+</div>
+<button id="controlsToggle" class="controls-toggle" type="button" aria-expanded="true" aria-controls="printControls" aria-label="Roll up setup controls">&#9650;</button>
+
+<div id="printArea"></div>
+
+<template id="sheetTemplate">
+  <svg viewBox="0 0 1000 1300">
+    <rect width="1000" height="1300" fill="#fff"/>
+    <rect class="border-rect" x="15" y="15" width="970" height="1270" fill="none" stroke="#000" stroke-width="4"/>
+    <g fill="#000">
+      <rect class="tl" x="35" y="35" width="45" height="45"/>
+      <!-- Top-Right Concentric Nested Square Marker [ ▣ ] carrying Quiz ID & Paper Layout -->
+      <rect class="tr" x="920" y="35" width="45" height="45"/>
+      <rect class="bl" x="35" y="1220" width="45" height="45"/><rect class="br" x="920" y="1220" width="45" height="45"/>
+    </g>
+    <g font-family="Arial, sans-serif" fill="#000">
+      <text class="t-tag" x="100" y="85" font-size="28" font-weight="bold">TESTSYNC SYSTEM</text>
+      <text class="t-name" x="100" y="140" font-size="30" font-weight="bold">NAME: </text>
+      <text class="t-section" x="100" y="190" font-size="20">SECTION: </text>
+      <text class="t-instruction-1" x="120" y="245" font-size="20">Directions: Use a pencil (Mongol No. 2) or a black pen,</text>
+      <text class="t-instruction-2" x="120" y="268" font-size="20">completely fill in the circle corresponding to your chosen answer.</text>
+      <circle class="t-warning-marker" cx="105" cy="286" r="8" fill="#d00"/>
+      <text class="t-warning" x="125" y="302" font-size="20" font-weight="bold">INCORRECT: Multiple marks detected (✔), (✖), (◕), or (—).</text>
+      <text class="t-warning-2" x="125" y="326" font-size="20" font-weight="bold" fill="#d00">Fully shade only one bubble per question.</text>
+      <line class="divider-line" x1="100" y1="345" x2="900" y2="345" stroke="#000" stroke-width="3"/>
+      <text class="t-sheet-id" x="725" y="126" text-anchor="middle" font-size="12" font-weight="bold">SHEET ID</text>
+    </g>
+    <g class="barcode barcode-left" fill="#000" shape-rendering="crispEdges"></g>
+    <g class="barcode barcode-right" fill="#000" shape-rendering="crispEdges"></g>
+    <image class="qr-right" preserveAspectRatio="none"/>
+    <g class="b-grid"></g>
+  </svg>
+</template>
+
+<script>
+  const SIZES = {
+    'short': { h: 1292 },
+    'long': { h: 1527 },
+    'a4': { h: 1414 }
+  };
+  let currentNameSize = 30;
+  let currentSectSize = 20;
+  let currentBubbleRad = 16;
+
+  document.querySelectorAll('.section-toggle').forEach(toggle => {
+    toggle.addEventListener('click', () => {
+      const section = toggle.closest('.control-section');
+      const isCollapsed = section.classList.toggle('collapsed');
+      toggle.setAttribute('aria-expanded', String(!isCollapsed));
+    });
+  });
+
+  const printControls = document.querySelector('.print-controls');
+  const controlsToggle = document.getElementById('controlsToggle');
+  printControls.id = 'printControls';
+  function positionControlsToggle() {
+    if (printControls.classList.contains('is-collapsed')) {
+      controlsToggle.style.top = '8px';
+      return;
+    }
+    const controlsBottom = printControls.getBoundingClientRect().bottom;
+    controlsToggle.style.top = `${Math.max(8, controlsBottom - 10)}px`;
+  }
+  positionControlsToggle();
+  window.addEventListener('resize', positionControlsToggle);
+  window.addEventListener('scroll', positionControlsToggle, { passive: true });
+  controlsToggle.addEventListener('click', () => {
+    const isCollapsed = printControls.classList.toggle('is-collapsed');
+    controlsToggle.setAttribute('aria-expanded', String(!isCollapsed));
+    controlsToggle.setAttribute('aria-label', isCollapsed ? 'Roll down setup controls' : 'Roll up setup controls');
+    controlsToggle.innerHTML = isCollapsed ? '&#9660;' : '&#9650;';
+    positionControlsToggle();
+  });
+
+  const DATA_MATRIX_RECTANGULAR_SYMBOLS = [
+    { rows: 8, columns: 32, data: 10, ecc: 11, regions: 1 },
+    { rows: 12, columns: 36, data: 22, ecc: 18, regions: 1 },
+    { rows: 16, columns: 48, data: 49, ecc: 28, regions: 1 }
+  ];
+  const DATA_MATRIX_SYMBOLS = [
+    { size: 10, data: 3, ecc: 5, regions: 1 },
+    { size: 12, data: 5, ecc: 7, regions: 1 },
+    { size: 14, data: 8, ecc: 10, regions: 1 },
+    { size: 16, data: 12, ecc: 12, regions: 1 },
+    { size: 18, data: 18, ecc: 14, regions: 1 },
+    { size: 20, data: 22, ecc: 18, regions: 1 },
+    { size: 22, data: 30, ecc: 20, regions: 1 },
+    { size: 24, data: 36, ecc: 24, regions: 1 },
+    { size: 26, data: 44, ecc: 28, regions: 1 },
+    { size: 32, data: 62, ecc: 36, regions: 2 },
+    { size: 36, data: 86, ecc: 42, regions: 2 },
+    { size: 40, data: 114, ecc: 48, regions: 2 },
+    { size: 44, data: 144, ecc: 56, regions: 2 },
+    { size: 48, data: 174, ecc: 68, regions: 2 },
+    { size: 52, data: 204, ecc: 84, regions: 2 }
+  ];
+
+  function multiplyDataMatrix(a, b) {
+    let product = 0;
+    while (b) {
+      if (b & 1) product ^= a;
+      a <<= 1;
+      if (a & 0x100) a ^= 0x12d;
+      b >>>= 1;
+    }
+    return product;
+  }
+
+  function addDataMatrixErrorCorrection(data, count) {
+    const generator = [1];
+    let root = 2;
+    for (let i = 0; i < count; i++) {
+      const next = new Array(generator.length + 1).fill(0);
+      generator.forEach((coefficient, index) => {
+        next[index] ^= coefficient;
+        next[index + 1] ^= multiplyDataMatrix(coefficient, root);
+      });
+      generator.splice(0, generator.length, ...next);
+      root = multiplyDataMatrix(root, 2);
+    }
+
+    const remainder = new Array(count).fill(0);
+    data.forEach((codeword) => {
+      const factor = codeword ^ remainder[0];
+      for (let i = 0; i < count - 1; i++) {
+        remainder[i] = remainder[i + 1] ^ multiplyDataMatrix(generator[i + 1], factor);
+      }
+      remainder[count - 1] = multiplyDataMatrix(generator[count], factor);
+    });
+    return remainder;
+  }
+
+  function placeDataMatrixCodewords(codewords, rows, columns) {
+    const modules = Array.from({ length: rows }, () => new Array(columns).fill(null));
+    let position = 0;
+
+    function placeModule(row, column, codeword, bit) {
+      if (row < 0) {
+        row += rows;
+        column += 4 - ((rows + 4) % 8);
+      }
+      if (column < 0) {
+        column += columns;
+        row += 4 - ((columns + 4) % 8);
+      }
+      modules[row][column] = ((codewords[codeword] >> (8 - bit)) & 1) !== 0;
+    }
+
+    function placeUtah(row, column) {
+      placeModule(row - 2, column - 2, position, 1);
+      placeModule(row - 2, column - 1, position, 2);
+      placeModule(row - 1, column - 2, position, 3);
+      placeModule(row - 1, column - 1, position, 4);
+      placeModule(row - 1, column, position, 5);
+      placeModule(row, column - 2, position, 6);
+      placeModule(row, column - 1, position, 7);
+      placeModule(row, column, position, 8);
+      position++;
+    }
+
+    function placeCorner1() {
+      placeModule(rows - 1, 0, position, 1);
+      placeModule(rows - 1, 1, position, 2);
+      placeModule(rows - 1, 2, position, 3);
+      placeModule(0, columns - 2, position, 4);
+      placeModule(0, columns - 1, position, 5);
+      placeModule(1, columns - 1, position, 6);
+      placeModule(2, columns - 1, position, 7);
+      placeModule(3, columns - 1, position, 8);
+      position++;
+    }
+
+    function placeCorner2() {
+      placeModule(rows - 3, 0, position, 1);
+      placeModule(rows - 2, 0, position, 2);
+      placeModule(rows - 1, 0, position, 3);
+      placeModule(0, columns - 4, position, 4);
+      placeModule(0, columns - 3, position, 5);
+      placeModule(0, columns - 2, position, 6);
+      placeModule(0, columns - 1, position, 7);
+      placeModule(1, columns - 1, position, 8);
+      position++;
+    }
+
+    function placeCorner3() {
+      placeModule(rows - 3, 0, position, 1);
+      placeModule(rows - 2, 0, position, 2);
+      placeModule(rows - 1, 0, position, 3);
+      placeModule(0, columns - 2, position, 4);
+      placeModule(0, columns - 1, position, 5);
+      placeModule(1, columns - 1, position, 6);
+      placeModule(2, columns - 1, position, 7);
+      placeModule(3, columns - 1, position, 8);
+      position++;
+    }
+
+    function placeCorner4() {
+      placeModule(rows - 1, 0, position, 1);
+      placeModule(rows - 1, columns - 1, position, 2);
+      placeModule(0, columns - 3, position, 3);
+      placeModule(0, columns - 2, position, 4);
+      placeModule(0, columns - 1, position, 5);
+      placeModule(1, columns - 3, position, 6);
+      placeModule(1, columns - 2, position, 7);
+      placeModule(1, columns - 1, position, 8);
+      position++;
+    }
+
+    let row = 4;
+    let column = 0;
+    do {
+      if (row === rows && column === 0) placeCorner1();
+      if (row === rows - 2 && column === 0 && columns % 4 !== 0) placeCorner2();
+      if (row === rows - 2 && column === 0 && columns % 8 === 4) placeCorner3();
+      if (row === rows + 4 && column === 2 && columns % 8 === 0) placeCorner4();
+
+      do {
+        if (row >= 0 && row < rows && column >= 0 && column < columns && modules[row][column] === null) {
+          placeUtah(row, column);
+        }
+        row -= 2;
+        column += 2;
+      } while (row >= 0 && column < columns);
+      row++;
+      column += 3;
+
+      do {
+        if (row >= 0 && row < rows && column >= 0 && column < columns && modules[row][column] === null) {
+          placeUtah(row, column);
+        }
+        row += 2;
+        column -= 2;
+      } while (row < rows && column >= 0);
+      row += 3;
+      column++;
+    } while (row < rows || column < columns);
+
+    if (modules[rows - 1][columns - 1] === null) {
+      modules[rows - 1][columns - 1] = true;
+      modules[rows - 2][columns - 2] = true;
+    }
+    return modules.map((line) => line.map((module) => module === true));
+  }
+
+  function encodeDataMatrix(value) {
+    const text = String(value).replace(/[^\x20-\x7e]/g, '?');
+    const rectangularSymbol = DATA_MATRIX_RECTANGULAR_SYMBOLS.find(({ data }) => text.length <= data);
+    const squareSymbol = DATA_MATRIX_SYMBOLS.find(({ data }) => text.length <= data);
+    const symbol = rectangularSymbol || squareSymbol;
+    if (!symbol) throw new Error('Data Matrix data exceeds the 204-character ECC 200 limit.');
+
+    const data = Array.from(text, (character) => character.charCodeAt(0) + 1);
+    if (data.length < symbol.data) data.push(129);
+    while (data.length < symbol.data) {
+      const position = data.length + 1;
+      const randomized = 129 + ((149 * position) % 253) + 1;
+      data.push(randomized > 254 ? randomized - 254 : randomized);
+    }
+    const codewords = data.concat(addDataMatrixErrorCorrection(data, symbol.ecc));
+    const rows = symbol.rows || symbol.size;
+    const columns = symbol.columns || symbol.size;
+    const regionHeight = rows / symbol.regions - 2;
+    const regionWidth = columns / symbol.regions - 2;
+    const dataModules = placeDataMatrixCodewords(
+      codewords,
+      rows - 2 * symbol.regions,
+      columns - 2 * symbol.regions
+    );
+
+    const matrix = Array.from({ length: rows }, (_, y) =>
+      Array.from({ length: columns }, (_, x) => {
+        const row = y % (regionHeight + 2);
+        const column = x % (regionWidth + 2);
+        if (row === 0) return column % 2 === 0;
+        if (row === regionHeight + 1 || column === 0) return true;
+        if (column === regionWidth + 1) return row % 2 === 1;
+        const dataRow = y - 2 * Math.floor(y / (regionHeight + 2)) - 1;
+        const dataColumn = x - 2 * Math.floor(x / (regionWidth + 2)) - 1;
+        return dataModules[dataRow][dataColumn];
+      })
+    );
+    return rectangularSymbol ? matrix[0].map((_, column) => matrix.map((row) => row[column])) : matrix;
+  }
+
+  function renderDataMatrix(svg, value, x, y, boxWidth, boxHeight, selector) {
+    const matrix = encodeDataMatrix(value);
+    const moduleSize = Math.min((boxWidth - 4) / matrix[0].length, (boxHeight - 4) / matrix.length);
+    const symbolWidth = matrix[0].length * moduleSize;
+    const symbolHeight = matrix.length * moduleSize;
+    const barcode = svg.querySelector(selector);
+    barcode.replaceChildren();
+
+    matrix.forEach((row, rowIndex) => {
+      row.forEach((isDark, columnIndex) => {
+        if (!isDark) return;
+        const module = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        module.setAttribute('x', x + (boxWidth - symbolWidth) / 2 + columnIndex * moduleSize);
+        module.setAttribute('y', y + rowIndex * moduleSize);
+        module.setAttribute('width', moduleSize);
+        module.setAttribute('height', moduleSize);
+        barcode.appendChild(module);
+      });
+    });
+  }
+
+  function updateItems() {
+    const mode = document.getElementById('layoutMode').value;
+    const mc = document.getElementById('mc'); const tf = document.getElementById('tf'); const yn = document.getElementById('yn');
+
+    if(mode === 'quarter') {
+      mc.value = 30; tf.value = 30; yn.value = 0;
+      currentNameSize = 20; currentSectSize = 15; currentBubbleRad = 14;
+    }
+    else {
+      mc.value = 30; tf.value = 15; yn.value = 15;
+      currentNameSize = 30; currentSectSize = 20; currentBubbleRad = 14;
+    }
+    render();
+  }
+
+  const typeOrderSelects = [1, 2, 3].map((position) => document.getElementById(`typeOrder${position}`));
+  typeOrderSelects.forEach((select) => {
+    select.dataset.previousValue = select.value;
+  });
+
+  function getTypeOrder() {
+    return typeOrderSelects.map((select) => select.value);
+  }
+
+  function setTypeOrder(order) {
+    const uniqueOrder = [...new Set(order.filter((type) => ['MC', 'TF', 'YN'].includes(type)))];
+    ['MC', 'TF', 'YN'].forEach((type) => {
+      if (!uniqueOrder.includes(type)) uniqueOrder.push(type);
+    });
+    typeOrderSelects.forEach((select, index) => {
+      select.value = uniqueOrder[index];
+      select.dataset.previousValue = select.value;
+    });
+  }
+
+  function changeTypeOrder(changedSelect) {
+    const duplicate = typeOrderSelects.find((select) =>
+      select !== changedSelect && select.value === changedSelect.value
+    );
+    if (duplicate) duplicate.value = changedSelect.dataset.previousValue;
+    typeOrderSelects.forEach((select) => {
+      select.dataset.previousValue = select.value;
+    });
+    render();
+  }
+
+  // Printed display helpers. Original input values and QR payload stay unchanged.
+  const SECTION_ABBREVIATIONS = {
+    'COMPUTER SYSTEM SERVICING': 'CSS',
+    'COMPUTER SYSTEMS SERVICING': 'CSS',
+    'ELECTRICAL INSTALLATION AND MAINTENANCE': 'EIM',
+    'SHIELDED METAL ARC WELDING': 'SMAW',
+    'INFORMATION AND COMMUNICATIONS TECHNOLOGY': 'ICT',
+    'HOME ECONOMICS': 'HE',
+    'GENERAL ACADEMIC STRAND': 'GAS',
+    'ACCOUNTANCY BUSINESS AND MANAGEMENT': 'ABM',
+    'SCIENCE TECHNOLOGY ENGINEERING AND MATHEMATICS': 'STEM'
+  };
+
+  function shortenPrintedName(value) {
+    const raw = String(value || '').trim().replace(/\s+/g, ' ');
+    if (!raw) return 'STUDENT NAME';
+    if (raw.includes(',')) {
+      const parts = raw.split(',').map(part => part.trim()).filter(Boolean);
+      const surname = parts.shift() || '';
+      const givenTokens = parts.join(' ').split(/\s+/).filter(Boolean);
+      const hasCompoundMiddle = givenTokens.some((token, index) =>
+        index > 0 && ['DELOS', 'DEL', 'DELA', 'DE'].includes(token.toUpperCase())
+      );
+      const given = hasCompoundMiddle ? givenTokens.slice(0, 1) : givenTokens.slice(0, 2);
+      return [...given, surname].join(' ').toUpperCase();
+    }
+    const tokens = raw.split(/\s+/);
+    if (tokens.length <= 3) return tokens.join(' ').toUpperCase();
+    const surnameParticles = new Set(['DE', 'DEL', 'DELA', 'DOS', 'LAS', 'LOS', 'LA']);
+    let surname = tokens[tokens.length - 1];
+    let surnameStart = tokens.length - 1;
+    while (surnameStart > 1 && surnameParticles.has(tokens[surnameStart - 1].toUpperCase())) {
+      surnameStart--;
+      surname = `${tokens[surnameStart]} ${surname}`;
+    }
+    return [...tokens.slice(0, Math.min(2, surnameStart)), surname].join(' ').toUpperCase();
+  }
+
+  function shortenPrintedSection(value, gradeValue = '') {
+    const raw = String(value || '').trim().replace(/\s+/g, ' ');
+    if (!raw) return 'SECTION';
+    const parentheticalCode = raw.match(/\(([^()]+)\)/);
+    const grade = String(gradeValue || raw).match(/(?:GRADE\s*)?(7|8|9|10|11|12)\b/i)?.[1] || '';
+    if (parentheticalCode) return grade ? `${grade} - ${parentheticalCode[1].trim().toUpperCase()}` : parentheticalCode[1].trim().toUpperCase();
+    const upper = raw.toUpperCase();
+    const directMatch = Object.keys(SECTION_ABBREVIATIONS).find(key => upper.includes(key));
+    if (directMatch) return grade ? `${grade} - ${SECTION_ABBREVIATIONS[directMatch]}` : SECTION_ABBREVIATIONS[directMatch];
+    const gradeMatch = upper.match(/^(.*?)(\s*-\s*GRADE\s*\d+.*)$/i);
+    const strand = (gradeMatch ? gradeMatch[1] : upper).replace(/[^A-Z0-9]+/g, ' ').trim();
+    const compact = strand.replace(/\s+/g, '');
+    const abbreviation = Object.keys(SECTION_ABBREVIATIONS).find(key =>
+      compact.includes(key.replace(/\s+/g, ''))
+    );
+    const code = abbreviation ? SECTION_ABBREVIATIONS[abbreviation] : '';
+    return code ? (grade ? `${grade} - ${code}` : code) : raw;
+  }
+
+  function normalizeItemCounts(changedInput) {
+    const inputs = ['mc', 'tf', 'yn'].map((id) => document.getElementById(id));
+    if (changedInput) {
+      const otherTotal = inputs
+        .filter((input) => input !== changedInput)
+        .reduce((total, input) => total + Math.max(0, parseInt(input.value, 10) || 0), 0);
+      const count = Math.max(0, parseInt(changedInput.value, 10) || 0);
+      changedInput.value = Math.min(count, 60, Math.max(0, 60 - otherTotal));
+    } else {
+      let remaining = 60;
+      inputs.forEach((input) => {
+        const count = Math.max(0, parseInt(input.value, 10) || 0);
+        input.value = Math.min(count, remaining);
+        remaining -= Number(input.value);
+      });
+    }
+    return inputs.reduce((total, input) => total + Math.max(0, parseInt(input.value, 10) || 0), 0);
+  }
+
+  let typeOrderInitialized = false;
+
+  function applyStudentQueryDefaults() {
+    const params = new URLSearchParams(window.location.search);
+    const studentName = params.get('studentName');
+    const section = params.get('section');
+    let students = [];
+    try { students = JSON.parse(params.get('students') || '[]'); } catch {}
+
+    // A quiz print uses the exact MC/T-F/Y-N counts from its answer key.
+    ['mc', 'tf', 'yn'].forEach((id) => {
+      const value = params.get(id);
+      const field = document.getElementById(id);
+      if (field && value !== null && /^\d+$/.test(value)) field.value = value;
+    });
+    if (!typeOrderInitialized) {
+      const requestedOrder = (params.get('typeOrder') || '')
+        .split(',')
+        .filter((type) => ['MC', 'TF', 'YN'].includes(type));
+      if (requestedOrder.length) setTypeOrder(requestedOrder);
+      typeOrderInitialized = true;
+    }
+
+    // Populate the first four slots even when the Home roster has 1–4 names.
+    if (Array.isArray(students) && students.length) {
+      for (let i = 1; i <= 4; i++) {
+        const student = students[i - 1] || {};
+        const nameInput = document.getElementById(`quarterName${i}`);
+        const sectInput = document.getElementById(`quarterSection${i}`);
+        if (nameInput && !nameInput.value.trim()) nameInput.value = student.name || '';
+        if (sectInput && !sectInput.value.trim()) sectInput.value = student.section || '';
+      }
+      return;
+    }
+
+    if (!studentName && !section) return;
+
+    const nameField = document.getElementById('name');
+    if (nameField && studentName && !nameField.value.trim()) nameField.value = studentName;
+
+    const sectionField = document.getElementById('section');
+    if (sectionField && section && !sectionField.value.trim()) sectionField.value = section;
+
+    // A folder print sends up to four students, one for each quarter slot.
+    let hasQuarterStudents = false;
+    for (let i = 1; i <= 4; i++) {
+      const name = params.get(`quarterName${i}`);
+      const sect = params.get(`quarterSection${i}`);
+      const nameInput = document.getElementById(`quarterName${i}`);
+      const sectInput = document.getElementById(`quarterSection${i}`);
+      if (name) { nameInput.value = name; hasQuarterStudents = true; }
+      if (sect) sectInput.value = sect;
+    }
+    if (hasQuarterStudents) return;
+
+    // A student opened from the dashboard belongs to one quarter only.
+    const quarterName = document.getElementById('quarterName1');
+    const quarterSection = document.getElementById('quarterSection1');
+    if (quarterName && studentName && !quarterName.value.trim()) quarterName.value = studentName;
+    if (quarterSection && section && !quarterSection.value.trim()) quarterSection.value = section;
+  }
+
+  function renderSingle() {
+    const modeEl = document.getElementById('layoutMode');
+    const mode = modeEl.value === 'whole' ? 'quarter' : (modeEl.value || 'quarter');
+    if (modeEl.value !== 'quarter') modeEl.value = 'quarter';
+    const isQuarter = mode === 'quarter';
+    document.querySelector('.quarter-students').hidden = !isQuarter;
+    applyStudentQueryDefaults();
+    normalizeItemCounts();
+    const paperKey = document.getElementById('paperSize').value;
+    const mc = parseInt(document.getElementById('mc').value) || 0;
+    const tf = parseInt(document.getElementById('tf').value) || 0;
+    const yn = parseInt(document.getElementById('yn').value) || 0;
+    const wholeName = document.getElementById('name')?.value || 'STUDENT NAME';
+    const wholeSection = document.getElementById('section')?.value || 'SECTION';
+    let rosterStudents = [];
+    try { rosterStudents = JSON.parse(params.get('students') || '[]'); } catch {}
+    const startNum = parseInt(document.getElementById('startNum').value) || 1;
+    const nameFontSize = currentNameSize;
+    const sectFontSize = currentSectSize;
+    const bubbleRadius = paperKey === 'a4' ? 17 : (paperKey === 'long' ? 17 : currentBubbleRad);
+    const questionNumberSize = Math.max(10, Math.round(bubbleRadius * 1.4));
+
+    const choicesByType = { MC: ['A', 'B', 'C', 'D', 'E'], TF: ['T', 'F'], YN: ['Y', 'N'] };
+    const countByType = { MC: mc, TF: tf, YN: yn };
+    const allQ = [];
+    getTypeOrder().forEach((type) => {
+      for (let i = 0; i < countByType[type]; i++) allQ.push(choicesByType[type]);
+    });
+
+    let modeCfg = {
+      itemsPerCol: 20, startY: 250, maxYGap: 130, dyHeader: 0,
+      stepYMult: 3.1, startX: 110, endX: 910, label: "WHOLE PAPER", count: 1, qrSize: 180
+    };
+
+    if (mode === 'quarter') {
+      modeCfg = {
+        itemsPerCol: 20,
+        startY: 345,
+        maxYGap: 70,
+        dyHeader: -10,
+        stepYMult: 2.9,
+        startX: 135,
+        endX: 920,
+        label: "1/4 QUARTER",
+        count: 4,
+        qrSize: 180
+      };
+    }
+    else if (mode === 'whole') {
+      // All bond paper sizes use 20 items per column.
+      const items = 20;
+      modeCfg = { itemsPerCol: items, startY: 300, maxYGap: 130, dyHeader: 0, stepYMult: 3.1, startX: 140, endX: 910, label: "WHOLE PAPER", count: 1, qrSize: 220 };
+    }
+
+    const questions = allQ.slice(0, 60);
+    document.getElementById('totalBadge').textContent = questions.length + "/60";
+
+    const area = document.getElementById('printArea');
+    area.className = 'mode-' + mode + ' ' + paperKey; area.innerHTML = '';
+    const cfg = SIZES[paperKey];
+
+    for (let i = 0; i < modeCfg.count; i++) {
+      const nameVal = isQuarter ? document.getElementById(`quarterName${i + 1}`).value : wholeName;
+      const sectionVal = isQuarter ? document.getElementById(`quarterSection${i + 1}`).value : wholeSection;
+      const rosterStudent = isQuarter ? (rosterStudents[i] || {}) : {};
+      const temp = document.getElementById('sheetTemplate').content.cloneNode(true);
+      const svg = temp.querySelector('svg');
+
+      // FIXED: Always use the full portrait ratio of the paper size
+      // The CSS grid will handle the "quartering" on the screen/print
+      let finalH = cfg.h;
+      // Keep a fixed clear zone above the bottom anchor markers.  Bubble
+      // rows must never be allowed to touch a scanner anchor.
+      // Keep a little more room between the vertically stacked question rows
+      // while still protecting the bottom scanner anchors.
+      const quarterBottomClearance = 90;
+      const maxY = finalH - (isQuarter ? quarterBottomClearance : modeCfg.maxYGap);
+
+      svg.setAttribute('viewBox', `0 0 1000 ${finalH}`);
+      svg.querySelector('.border-rect').setAttribute('height', finalH-30);
+      svg.querySelector('.bl').setAttribute('y', finalH-85); svg.querySelector('.br').setAttribute('y', finalH-85);
+
+      const tTag = svg.querySelector('.t-tag');
+      tTag.textContent = "TESTSYNC - " + modeCfg.label;
+      tTag.setAttribute('y', 85 + modeCfg.dyHeader);
+
+      const tName = svg.querySelector('.t-name');
+      tName.textContent = "NAME: " + shortenPrintedName(nameVal);
+      const nameX = 120;
+      const sectX = 120;
+      tName.setAttribute('x', nameX); tName.setAttribute('y', 140 + modeCfg.dyHeader);
+      tName.setAttribute('font-size', nameFontSize);
+      // Keep the printed name inside the space before the QR code.
+      const nameSafeWidth = 520; // Keep extra space before the QR and directions area
+      // The SVG is not attached yet while rendering, so computed text length is unreliable.
+      // Always constrain this label so long names keep a gap before the QR.
+      tName.setAttribute('textLength', String(nameSafeWidth));
+      tName.setAttribute('lengthAdjust', 'spacingAndGlyphs');
+      const tSect = svg.querySelector('.t-section');
+      const printGrade = new URLSearchParams(window.location.search).get('academicYear') || '';
+      tSect.textContent = "SECTION: " + shortenPrintedSection(sectionVal, printGrade);
+      tSect.setAttribute('x', sectX); tSect.setAttribute('y', 172 + modeCfg.dyHeader);
+      tSect.setAttribute('font-size', sectFontSize);
+
+      const instruction1 = svg.querySelector('.t-instruction-1');
+      const instruction2 = svg.querySelector('.t-instruction-2');
+      instruction1.setAttribute('y', 198 + modeCfg.dyHeader);
+      instruction2.setAttribute('y', 218 + modeCfg.dyHeader);
+      instruction1.setAttribute('font-size', 20);
+      instruction2.setAttribute('font-size', 20);
+      const warning = svg.querySelector('.t-warning');
+      warning.setAttribute('y', 244 + modeCfg.dyHeader);
+      warning.setAttribute('font-size', 20);
+      const warningBaseline = Number(warning.getAttribute('y'));
+      svg.querySelector('.t-warning-marker').setAttribute('cy', warningBaseline - 6.3);
+      svg.querySelector('.t-warning-2').setAttribute('y', 264 + modeCfg.dyHeader);
+      svg.querySelector('.t-warning-2').setAttribute('font-size', 20);
+
+      const hLineY = 285 + modeCfg.dyHeader;
+      const hLine = svg.querySelector('.divider-line');
+      hLine.setAttribute('y1', hLineY); hLine.setAttribute('y2', hLineY);
+      const sheetIdLabel = svg.querySelector('.t-sheet-id');
+      sheetIdLabel.textContent = 'SHEET ID';
+      sheetIdLabel.setAttribute('x', '108');
+      sheetIdLabel.setAttribute('y', '660');
+      sheetIdLabel.setAttribute('transform', 'rotate(-90 108 660)');
+      sheetIdLabel.setAttribute('display', 'none');
+
+      const grid = svg.querySelector('.b-grid');
+
+      const maxRowsPerColumn = Math.min(modeCfg.itemsPerCol, questions.length);
+      const typeTransitions = Math.max(
+        0,
+        new Set(questions.map((choices) => choices.join(''))).size - 1
+      );
+      // Space the rows by their real intervals: 20 rows have 19 gaps.
+      // This lets the final row reach the last safe position before the
+      // bottom anchor instead of leaving an unnecessarily large blank area.
+      const verticalUnits = Math.max(
+        1,
+        maxRowsPerColumn - 1 + (paperKey === 'a4' ? 0 : 0.2)
+      );
+      const stepY = mode === 'quarter'
+        ? Math.min(
+          paperKey === 'a4' ? 48.0 : (paperKey === 'long' ? 56.0 : 45.0),
+          Math.max(0, maxY - modeCfg.startY - bubbleRadius) / verticalUnits
+        )
+        : Math.max(
+          30,
+          Math.min(
+            bubbleRadius * 3.5,
+            Math.max(0, maxY - modeCfg.startY - bubbleRadius) / verticalUnits
+          )
+        );
+
+      const totalCols = Math.ceil(questions.length / modeCfg.itemsPerCol);
+      // Add a little breathing room between answer bubbles so each number
+      // remains distinct when printed and scanned.
+      const bubbleGap = mode === 'quarter'
+        ? (paperKey === 'a4' ? 40.0 : 36.0)
+        : ((totalCols > 4) ? bubbleRadius * 2.4 : bubbleRadius * 3.1);
+      const rowWidthEstimate = (bubbleRadius * 2.8) + (4 * bubbleGap) + 30;
+      // Leave extra room between columns for the per-question timing mark.
+      let colWidth = mode === 'quarter'
+        ? (paperKey === 'a4' ? 280.0 : 260.0)
+        : rowWidthEstimate + 30;
+      // Keep every quarter column inside the printable guide and clear of the
+      // right-side anchor, even when all 60 questions are present.
+      if (mode === 'quarter' && totalCols > 1) {
+        const maxColumnWidth = (910 - modeCfg.startX - rowWidthEstimate) / Math.max(1, totalCols - 1);
+        colWidth = Math.min(colWidth, Math.max(160, maxColumnWidth));
+      }
+      if (totalCols === 1) colWidth = 0;
+
+      let currentCol = 0; let currentRow = 0; let lastTypeOverall = null; let typeSpacing = 0;
+
+      questions.forEach((choices, index) => {
+        const currentType = choices.join('');
+        const isNewSection = currentType !== lastTypeOverall;
+
+        if (currentRow >= modeCfg.itemsPerCol) {
+          currentCol++; currentRow = 0; lastTypeOverall = null; typeSpacing = 0;
+        }
+
+        if (currentType !== lastTypeOverall && currentRow > 0) {
+          // Add visual spacing between question types without consuming an item slot.
+          typeSpacing += 0.8;
+        }
+
+        let currentY = modeCfg.startY + ((currentRow + typeSpacing) * stepY);
+        if (currentY + bubbleRadius > maxY && currentRow >= modeCfg.itemsPerCol) {
+          currentCol++; currentRow = 0; lastTypeOverall = null; typeSpacing = 0;
+          currentY = modeCfg.startY;
+        }
+
+        // Apply the printable right boundary to every column, not only the
+        // second one, so no question bubbles can cross the guide or anchor.
+        const maxQuestionX = mode === 'quarter' ? 910 - rowWidthEstimate : modeCfg.endX - rowWidthEstimate;
+        const x = Math.min(modeCfg.startX + (currentCol * colWidth), maxQuestionX);
+        const sectionNeedsHeader = isNewSection || currentRow === 0;
+
+        if (sectionNeedsHeader) {
+          choices.forEach((l, idx) => {
+            const cx = x + (bubbleRadius * 3.5) + (idx * bubbleGap);
+            const lbl = document.createElementNS("http://www.w3.org/2000/svg", "text");
+            lbl.setAttribute("x", cx); lbl.setAttribute("y", currentY - (bubbleRadius * 2.0));
+            lbl.setAttribute("text-anchor", "middle"); lbl.setAttribute("font-size", "27");
+            lbl.setAttribute("font-weight", "bold"); lbl.textContent = l;
+          grid.appendChild(lbl);
+          });
+          lastTypeOverall = currentType;
+          currentY = modeCfg.startY + ((currentRow + typeSpacing) * stepY);
+        }
+
+        const txt = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        txt.setAttribute("x", x); txt.setAttribute("y", currentY + 6);
+        txt.setAttribute("font-size", questionNumberSize); txt.setAttribute("font-weight", "bold");
+        txt.textContent = (startNum + index) + ".";
+        grid.appendChild(txt);
+
+        // Timing/alignment mark for every question row.  It is placed just
+        // before the question number so the scanner can track each row.
+        const timingMark = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+        timingMark.setAttribute("x", x - 18);
+        timingMark.setAttribute("y", currentY - 7);
+        timingMark.setAttribute("width", 10);
+        timingMark.setAttribute("height", 8);
+        timingMark.setAttribute("fill", "#000");
+        timingMark.setAttribute("class", "question-timing-mark");
+        grid.insertBefore(timingMark, txt);
+
+        choices.forEach((l, idx) => {
+          const cx = x + (bubbleRadius * 3.5) + (idx * bubbleGap);
+          const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+          circle.setAttribute("cx", cx); circle.setAttribute("cy", currentY - 5); circle.setAttribute("r", bubbleRadius);
+          circle.setAttribute("fill", "none"); circle.setAttribute("stroke", "#000"); circle.setAttribute("stroke-width", "2");
+          grid.appendChild(circle);
+        });
+        currentRow++;
+      });
+
+      const params = new URLSearchParams(window.location.search);
+      const quizId = params.get("quizId");
+
+      // Data Splitting: Left Data Matrix carries only the student ID.
+      // Quiz ID, Items, and Paper size are split into Top-Right Nested Marker [ ▣ ] and Active Quiz selection.
+      const barcodePayload = (rosterStudent.studentId || params.get('studentId') || '').trim();
+      // Keep the right Data Matrix short: it contains only the quiz token.
+      // The scanner can use this token to look up quizId, student number,
+      // and paper size from the quiz record.
+      const quizToken = params.get('token') || params.get('quizToken') || quizId || '';
+      const metadataPayload = JSON.stringify({ name: nameVal, section: sectionVal, quizId: quizToken, paperSize: paperKey, itemsCount: questions.length });
+
+      // Start both symbols just below the directions divider in the side margins.
+      const matrixWidth = 45;
+      const matrixHeight = 180;
+      const matrixY = hLineY + 5;
+      const qrRight = svg.querySelector('.qr-right');
+      qrRight.setAttribute('x', '715'); qrRight.setAttribute('y', '75');
+      qrRight.setAttribute('width', '190'); qrRight.setAttribute('height', '190');
+      qrRight.setAttribute('href', `/api/qr?data=${encodeURIComponent(metadataPayload)}`);
+      area.appendChild(svg);
+    }
+  }
+
+  function changePaperSize(value) {
+    if (!['short', 'long', 'a4'].includes(value)) return;
+    // Keep the selected size visible in the URL and make the change immediate.
+    const url = new URL(window.location.href);
+    url.searchParams.set('paper', value);
+    window.history.replaceState({}, '', url);
+    render();
+  }
+
+  let renderVersion = 0;
+
+  async function render(changedInput) {
+    const version = ++renderVersion;
+    normalizeItemCounts(changedInput);
+    const params = new URLSearchParams(window.location.search);
+    let students = [];
+    try { students = JSON.parse(params.get('students') || '[]'); } catch {}
+    if (!Array.isArray(students) || students.length <= 4) {
+      renderSingle();
+      return;
+    }
+
+    const area = document.getElementById('printArea');
+    const saved = [];
+    for (let start = 0; start < students.length; start += 4) {
+      const pageStudents = students.slice(start, start + 4);
+      for (let i = 1; i <= 4; i++) {
+        const student = pageStudents[i - 1] || {};
+        document.getElementById(`quarterName${i}`).value = student.name || '';
+        document.getElementById(`quarterSection${i}`).value = student.section || '';
+      }
+      renderSingle();
+      if (version !== renderVersion) return;
+      const page = document.createElement('div');
+      page.className = 'print-page';
+      Array.from(area.children).forEach(svg => page.appendChild(svg.cloneNode(true)));
+      saved.push(page);
+    }
+    area.innerHTML = '';
+    area.classList.add('multi-page');
+    saved.forEach(page => area.appendChild(page));
+  }
+  window.onload = function () {
+    // Keep the selected bond-paper size part of the print URL as well as the QR
+    // payload, so a reopened/shared sheet uses the same physical page size.
+    const paperParam = new URLSearchParams(window.location.search).get('paper');
+    const paperSelect = document.getElementById('paperSize');
+    if (paperSelect && ['short', 'long', 'a4'].includes(paperParam)) {
+      paperSelect.value = paperParam;
+    }
+    render();
+  };
+</script>
+</body>
+</html>

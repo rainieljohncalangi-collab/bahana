@@ -1,0 +1,1395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard | TestSync</title>
+    <link rel="stylesheet" href="responsive.css">
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            font-family: Arial, sans-serif;
+        }
+
+        body {
+            display: flex;
+            min-height: 100vh;
+            background: #f0f2f5;
+            color: #333;
+        }
+
+        .sidebar {
+            width: 250px;
+            min-height: 100vh;
+            padding: 20px 0;
+            display: flex;
+            flex-direction: column;
+            background: maroon;
+            color: #fff;
+        }
+
+        .sidebar-title {
+            margin-bottom: 20px;
+            padding: 0 16px 22px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+            text-align: center;
+            font-size: 26px;
+            font-weight: 700;
+        }
+
+        .sidebar-title img {
+            width: 52px;
+            height: 52px;
+            margin-right: 10px;
+            vertical-align: middle;
+            border-radius: 50%;
+            background: #fff;
+            object-fit: contain;
+        }
+
+        .sidebar a,
+        .sidebar button {
+            display: block;
+            width: 100%;
+            padding: 15px 25px;
+            border: 0;
+            background: none;
+            color: #e2dada;
+            text-align: left;
+            text-decoration: none;
+            font-size: 16px;
+            cursor: pointer;
+        }
+
+        .sidebar a:hover,
+        .sidebar a.active,
+        .sidebar button:hover {
+            background: #600000;
+            color: #fff;
+        }
+
+        .main-container {
+            flex: 1;
+            min-width: 0;
+            padding: 36px;
+        }
+
+        .page-header {
+            margin-bottom: 24px;
+        }
+
+        .page-header h1 {
+            margin-bottom: 8px;
+            color: maroon;
+            font-size: 28px;
+        }
+
+        .page-header p {
+            color: #555;
+        }
+
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 20px;
+            margin-bottom: 24px;
+        }
+
+        .card {
+            min-height: 150px;
+            padding: 24px;
+            border: 1px solid #e6e1e1;
+            border-radius: 10px;
+            background: #fff;
+            box-shadow: 0 3px 12px rgba(50, 0, 0, 0.07);
+        }
+
+        .card h2 {
+            margin-bottom: 16px;
+            color: #555;
+            font-size: 17px;
+        }
+
+        .stat-value {
+            color: maroon;
+            font-size: 36px;
+            font-weight: 700;
+        }
+
+        .stat-status {
+            margin-top: 8px;
+            color: #666;
+            font-size: 13px;
+        }
+
+        .quick-links h2 {
+            margin-bottom: 16px;
+            color: maroon;
+            font-size: 20px;
+        }
+
+        .link-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 14px;
+        }
+
+        .link-card {
+            padding: 18px;
+            border: 1px solid #eadfe0;
+            border-radius: 8px;
+            background: #fff;
+            color: maroon;
+            font-weight: 700;
+            text-decoration: none;
+            box-shadow: 0 2px 8px rgba(50, 0, 0, 0.05);
+        }
+
+        .link-card:hover {
+            border-color: maroon;
+            background: #fffafa;
+        }
+
+        .user-management {
+            margin-top: 24px;
+        }
+
+        .user-management-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+
+        .user-management-header h2 {
+            color: maroon;
+            font-size: 20px;
+        }
+
+        .user-management button,
+        .quiz-management button {
+            padding: 9px 12px;
+            border: 0;
+            border-radius: 5px;
+            background: maroon;
+            color: #fff;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .user-management button:hover,
+        .quiz-management button:hover {
+            background: #600000;
+        }
+
+        .user-management button:disabled,
+        .quiz-management button:disabled {
+            cursor: not-allowed;
+            opacity: 0.55;
+        }
+
+        .user-management-status {
+            min-height: 20px;
+            margin-bottom: 12px;
+            color: #555;
+            font-size: 14px;
+        }
+
+        .user-management-status.error {
+            color: #b22;
+        }
+
+        .user-filters {
+            display: grid;
+            grid-template-columns: minmax(220px, 1fr) minmax(160px, 220px);
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+
+        .user-filters label {
+            display: grid;
+            gap: 6px;
+            color: #555;
+            font-size: 13px;
+            font-weight: 700;
+        }
+
+        .user-filters input,
+        .user-filters select {
+            width: 100%;
+            min-height: 40px;
+            padding: 8px 10px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            background: #fff;
+        }
+
+        .user-table-wrap {
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .user-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 14px;
+        }
+
+        .user-table th,
+        .user-table td {
+            padding: 11px 10px;
+            border-bottom: 1px solid #eee;
+            text-align: left;
+            vertical-align: middle;
+        }
+
+        .user-table th {
+            background: #f8f4f4;
+            color: maroon;
+            white-space: nowrap;
+        }
+
+        .user-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            min-width: 250px;
+        }
+
+        .user-actions button {
+            padding: 7px 9px;
+            font-size: 12px;
+        }
+
+        .user-actions .danger {
+            background: #7d1717;
+        }
+
+        .quiz-management {
+            margin-top: 24px;
+        }
+
+        .admin-item-analysis {
+            margin-top: 24px;
+            overflow: hidden;
+        }
+
+        .admin-analysis-controls {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin: 16px 0;
+        }
+
+        .admin-analysis-controls select,
+        .admin-analysis-controls button {
+            min-height: 40px;
+            padding: 8px 10px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+        }
+
+        .admin-analysis-controls button {
+            border: 0;
+            background: maroon;
+            color: #fff;
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        .admin-analysis-summary {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin: 15px 0;
+        }
+
+        .admin-analysis-summary-card {
+            min-width: 130px;
+            padding: 14px;
+            border-radius: 8px;
+            background: #f9edef;
+        }
+
+        .admin-analysis-table-wrap {
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+        }
+
+        .admin-analysis-table {
+            width: 100%;
+            min-width: 900px;
+            border-collapse: collapse;
+            font-size: 14px;
+        }
+
+        .admin-analysis-table th,
+        .admin-analysis-table td {
+            padding: 9px;
+            border: 1px solid #ddd;
+            text-align: left;
+        }
+
+        .admin-analysis-table th {
+            background: #f8f4f4;
+            color: maroon;
+        }
+
+        .admin-analysis-bar {
+            height: 8px;
+            border-radius: 5px;
+            background: #ddd;
+        }
+
+        .admin-analysis-bar i {
+            display: block;
+            height: 100%;
+            border-radius: 5px;
+            background: maroon;
+        }
+
+        .admin-analysis-retain {
+            color: green;
+        }
+
+        .admin-analysis-revise,
+        .admin-analysis-review {
+            color: #a65b00;
+        }
+
+        .admin-analysis-remove {
+            color: #b00020;
+            font-weight: 700;
+        }
+
+        .quiz-management h2 {
+            color: maroon;
+            font-size: 20px;
+        }
+
+        .admin-quiz-form {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 12px;
+            margin: 16px 0;
+            padding: 16px;
+            border: 1px solid #eadfe0;
+            border-radius: 8px;
+            background: #fffafa;
+        }
+
+        .admin-quiz-form label {
+            display: grid;
+            align-content: start;
+            gap: 6px;
+            color: #555;
+            font-size: 13px;
+            font-weight: 700;
+        }
+
+        .admin-quiz-form input,
+        .admin-quiz-form select {
+            width: 100%;
+            min-height: 40px;
+            padding: 8px 10px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+            background: #fff;
+        }
+
+        .quiz-management-help {
+            grid-column: 1 / -1;
+            order: -1;
+            margin: 0 0 2px;
+            padding: 9px 12px;
+            border-left: 4px solid maroon;
+            border-radius: 5px;
+            background: #f8edef;
+            color: #6b1d1d;
+            font-size: 13px;
+        }
+
+        .admin-answer-keys {
+            grid-column: 1 / -1;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+            gap: 8px;
+        }
+
+        .admin-answer-row {
+            display: grid;
+            grid-template-columns: 55px minmax(85px, 1fr) minmax(85px, 1fr);
+            align-items: center;
+            gap: 8px;
+            padding: 8px;
+            border: 1px solid #eadfe0;
+            border-radius: 6px;
+            background: #fff;
+            font-size: 13px;
+        }
+
+        .admin-quiz-form-actions {
+            grid-column: 1 / -1;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .quiz-warning {
+            display: block;
+            min-width: 180px;
+            margin-top: 6px;
+            color: #9a5700;
+            font-size: 12px;
+        }
+
+        .reset-password-dialog {
+            width: min(420px, calc(100% - 32px));
+            margin: auto;
+            padding: 22px;
+            border: 0;
+            border-radius: 10px;
+            box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+        }
+
+        .reset-password-dialog::backdrop {
+            background: rgba(25, 0, 0, 0.5);
+        }
+
+        .reset-password-dialog h3 {
+            margin-bottom: 16px;
+            color: maroon;
+        }
+
+        .reset-password-dialog label {
+            display: grid;
+            gap: 7px;
+            margin-bottom: 18px;
+        }
+
+        .reset-password-dialog input {
+            min-height: 42px;
+            padding: 8px 10px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+        }
+
+        .dialog-actions {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+        }
+
+        .dialog-actions .secondary {
+            background: #666;
+        }
+
+        @media (max-width: 768px) {
+            .main-container {
+                padding: 24px 16px;
+            }
+        }
+
+        @media (max-width: 520px) {
+            .user-filters {
+                grid-template-columns: 1fr;
+            }
+        }
+    </style>
+</head>
+<body>
+    <aside class="sidebar">
+        <div class="sidebar-title">
+            <img src="testSync-brand-mark.png" alt="">
+            <span>TestSync</span>
+        </div>
+        <a href="admin.html" class="active">Admin Dashboard</a>
+        <a href="#userManagement">User Management</a>
+        <a href="#quizManagement">Quiz Management</a>
+        <a href="#adminItemAnalysis">Item Analysis</a>
+        <button id="logoutButton" type="button">Logout</button>
+    </aside>
+
+    <main class="main-container">
+        <header class="page-header">
+            <h1>Admin Dashboard</h1>
+            <p>Welcome, <strong id="adminUsername"></strong>.</p>
+        </header>
+
+        <section class="stats-grid" aria-label="System totals">
+            <article class="card">
+                <h2>Total Quizzes</h2>
+                <p class="stat-value" id="quizCount">Loading…</p>
+                <p class="stat-status" id="quizStatus" role="status" aria-live="polite"></p>
+            </article>
+            <article class="card">
+                <h2>Total Submitted Scores</h2>
+                <p class="stat-value" id="scoreCount">Loading…</p>
+                <p class="stat-status" id="scoreStatus" role="status" aria-live="polite"></p>
+            </article>
+        </section>
+
+        <section class="card quick-links" aria-labelledby="quickLinksHeading">
+            <h2 id="quickLinksHeading">Management</h2>
+            <nav class="link-grid" aria-label="Admin management">
+                <a class="link-card" href="#userManagement">User Management</a>
+                <a class="link-card" href="#quizManagement">Quiz Management</a>
+                <a class="link-card" href="#adminItemAnalysis">Item Analysis</a>
+            </nav>
+        </section>
+
+        <section class="card user-management" id="userManagement" aria-labelledby="userManagementHeading" hidden>
+            <header class="user-management-header">
+                <h2 id="userManagementHeading">User Management</h2>
+                <button id="refreshUsersButton" type="button">Refresh users</button>
+            </header>
+            <div class="user-filters">
+                <label for="userSearch">Search teachers
+                    <input id="userSearch" type="search" placeholder="Search username or email">
+                </label>
+                <label for="userStatusFilter">Account status
+                    <select id="userStatusFilter">
+                        <option value="all">All teachers</option>
+                        <option value="active">Enabled</option>
+                        <option value="disabled">Disabled</option>
+                    </select>
+                </label>
+            </div>
+            <p class="user-management-status" id="userManagementStatus" role="status" aria-live="polite"></p>
+            <div class="user-table-wrap">
+                <table class="user-table">
+                    <thead>
+                        <tr>
+                            <th>Username</th>
+                            <th>Email</th>
+                            <th>Role</th>
+                            <th>Status</th>
+                            <th>Registration date</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="userTableBody">
+                        <tr><td colspan="6">Sign in as an administrator to load users.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        <section class="card quiz-management" id="quizManagement" hidden aria-labelledby="adminQuizHeading">
+            <header class="user-management-header">
+                <h2 id="adminQuizHeading">Quiz Management</h2>
+                <button id="refreshQuizzesButton" type="button">Refresh quizzes</button>
+            </header>
+            <p class="user-management-status" id="quizManagementStatus" role="status" aria-live="polite"></p>
+            <form class="admin-quiz-form" id="adminQuizForm">
+                <label>Quiz title
+                    <input id="adminQuizTitle" type="text" maxlength="160" required>
+                </label>
+                <label>Total items (1–60)
+                    <input id="adminMcCount" type="number" min="0" max="60" value="0" required aria-label="Number of multiple-choice questions">
+                </label>
+                <label>T/F
+                    <input id="adminTfCount" type="number" min="0" max="60" value="0" required>
+                </label>
+                <label>Y/N
+                    <input id="adminYnCount" type="number" min="0" max="60" value="0" required>
+                </label>
+                <label>1st Type<select id="adminTypeOrder1"><option value="MC">Multiple Choice</option><option value="TF">True / False</option><option value="YN">Yes / No</option></select></label>
+                <label>2nd Type<select id="adminTypeOrder2"><option value="TF">True / False</option><option value="MC">Multiple Choice</option><option value="YN">Yes / No</option></select></label>
+                <label>3rd Type<select id="adminTypeOrder3"><option value="YN">Yes / No</option><option value="MC">Multiple Choice</option><option value="TF">True / False</option></select></label>
+                <input id="adminQuizTotalItems" type="hidden" value="0">
+                <p class="quiz-management-help">Choose the number of each question type and the order they will appear.</p>
+                <div class="admin-answer-keys" id="adminAnswerKeyItems"></div>
+                <div class="admin-quiz-form-actions">
+                    <button id="saveAdminQuizButton" type="submit">Create quiz</button>
+                    <button id="cancelAdminQuizEditButton" type="button" hidden>Cancel edit</button>
+                </div>
+            </form>
+            <div class="user-table-wrap">
+                <table class="user-table">
+                    <thead>
+                        <tr>
+                            <th>Title</th>
+                            <th>Total items</th>
+                            <th>Creation date</th>
+                            <th>Submitted scores</th>
+                            <th>Status</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="adminQuizTableBody">
+                        <tr><td colspan="6">Sign in as an administrator to load quizzes.</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        <section class="card admin-item-analysis" id="adminItemAnalysis" hidden aria-labelledby="adminAnalysisHeading">
+            <header class="user-management-header">
+                <h2 id="adminAnalysisHeading">Item Analysis</h2>
+            </header>
+            <p>Results are based on scan records sent by the camera app.</p>
+            <div class="admin-analysis-controls">
+                <select id="adminAnalysisQuiz" aria-label="Select Examination">
+                    <option value="">Select Examination</option>
+                </select>
+                <select id="adminAnalysisSection" aria-label="Filter by Section" disabled>
+                    <option value="">All Sections</option>
+                </select>
+                <button id="adminAnalysisLoad" type="button">View Analysis</button>
+            </div>
+            <p id="adminAnalysisMessage" role="status" aria-live="polite">Select an examination.</p>
+            <div class="admin-analysis-summary" id="adminAnalysisSummary"></div>
+            <div class="admin-analysis-table-wrap">
+                <table class="admin-analysis-table">
+                    <thead>
+                        <tr>
+                            <th>Question</th>
+                            <th>Correct</th>
+                            <th>Wrong</th>
+                            <th>Answered</th>
+                            <th>Correct %</th>
+                            <th>Difficulty</th>
+                            <th>Discrimination</th>
+                            <th>Most Selected Wrong Answer</th>
+                            <th>Recommendation</th>
+                        </tr>
+                    </thead>
+                    <tbody id="adminAnalysisRows"></tbody>
+                </table>
+            </div>
+        </section>
+        <dialog class="reset-password-dialog" id="resetPasswordDialog" aria-labelledby="resetPasswordHeading">
+            <form id="resetPasswordForm">
+                <h3 id="resetPasswordHeading">Reset teacher password</h3>
+                <label>New password
+                    <input name="password" type="password" minlength="8" autocomplete="new-password" required>
+                </label>
+                <div class="dialog-actions">
+                    <button class="secondary" id="cancelPasswordReset" type="button">Cancel</button>
+                    <button type="submit">Reset password</button>
+                </div>
+            </form>
+        </dialog>
+    </main>
+
+    <script src="api.js"></script>
+    <script>
+        let adminUser;
+        try {
+            adminUser = JSON.parse(localStorage.getItem('currentScanCheckUser') || 'null');
+        } catch (err) {
+            adminUser = null;
+        }
+        const adminAccessToken = localStorage.getItem('currentScanCheckAdminToken');
+        const adminSidebarLinks = Array.from(document.querySelectorAll('.sidebar a'));
+        function updateAdminSidebarActiveLink() {
+            const currentHash = window.location.hash;
+            adminSidebarLinks.forEach((link) => {
+                const isActive = link.getAttribute('href').startsWith('#')
+                    ? link.getAttribute('href') === currentHash
+                    : !currentHash;
+                link.classList.toggle('active', isActive);
+                if (isActive) {
+                    link.setAttribute('aria-current', 'page');
+                } else {
+                    link.removeAttribute('aria-current');
+                }
+            });
+        }
+        updateAdminSidebarActiveLink();
+        window.addEventListener('hashchange', updateAdminSidebarActiveLink);
+        const userManagementStatus = document.getElementById('userManagementStatus');
+        const userTableBody = document.getElementById('userTableBody');
+        const userSearch = document.getElementById('userSearch');
+        const userStatusFilter = document.getElementById('userStatusFilter');
+        const quizManagementStatus = document.getElementById('quizManagementStatus');
+        const adminQuizTableBody = document.getElementById('adminQuizTableBody');
+        const adminAnalysisQuiz = document.getElementById('adminAnalysisQuiz');
+        const adminAnalysisSection = document.getElementById('adminAnalysisSection');
+        const adminAnalysisMessage = document.getElementById('adminAnalysisMessage');
+        const adminAnalysisSummary = document.getElementById('adminAnalysisSummary');
+        const adminAnalysisRows = document.getElementById('adminAnalysisRows');
+        const adminQuizForm = document.getElementById('adminQuizForm');
+        const adminQuizTitle = document.getElementById('adminQuizTitle');
+        const adminQuizTotalItems = document.getElementById('adminQuizTotalItems');
+        const adminQuestionCounts = [document.getElementById('adminMcCount'), document.getElementById('adminTfCount'), document.getElementById('adminYnCount')];
+        adminQuestionCounts[0].closest('label').firstChild.textContent = 'MC (A-E)';
+        const adminTypeOrder = [1, 2, 3].map((position) => document.getElementById(`adminTypeOrder${position}`));
+        function getAdminTypeSequence() {
+            const counts = { MC: Number(adminQuestionCounts[0].value) || 0, TF: Number(adminQuestionCounts[1].value) || 0, YN: Number(adminQuestionCounts[2].value) || 0 };
+            return adminTypeOrder.flatMap((select) => Array.from({ length: counts[select.value] || 0 }, () => select.value));
+        }
+        function syncAdminQuestionCount() {
+            const total = getAdminTypeSequence().length;
+            adminQuizTotalItems.value = String(total);
+            renderAdminAnswerKey(total, collectAdminAnswerKey(), getAdminTypeSequence());
+        }
+        const adminAnswerKeyItems = document.getElementById('adminAnswerKeyItems');
+        const saveAdminQuizButton = document.getElementById('saveAdminQuizButton');
+        const cancelAdminQuizEditButton = document.getElementById('cancelAdminQuizEditButton');
+        const resetPasswordDialog = document.getElementById('resetPasswordDialog');
+        let resetPasswordUserId = '';
+        let editingAdminQuizId = null;
+        let teacherUsers = [];
+
+        if (!adminUser || adminUser.role !== 'admin') {
+            window.location.href = 'log.html';
+        } else {
+            document.getElementById('adminUsername').textContent = adminUser.username || '';
+        }
+
+        document.getElementById('logoutButton').addEventListener('click', function() {
+            const logoutRequest = adminAccessToken
+                ? fetch(window.scanCheckApiUrl('/api/admin/auth/logout'), {
+                    method: 'POST',
+                    headers: { Authorization: `Bearer ${adminAccessToken}` }
+                })
+                : Promise.resolve();
+            logoutRequest.catch((error) => console.error('Unable to revoke admin session:', error)).finally(() => {
+                localStorage.removeItem('currentScanCheckUser');
+                localStorage.removeItem('currentScanCheckAdminToken');
+                window.location.href = 'log.html';
+            });
+        });
+
+        async function loadTotal(endpoint, valueId, statusId, label) {
+            const valueElement = document.getElementById(valueId);
+            const statusElement = document.getElementById(statusId);
+            try {
+                const response = await fetch(window.scanCheckApiUrl(endpoint), { cache: 'no-store' });
+                if (!response.ok) {
+                    throw new Error(`${label} request failed (${response.status}).`);
+                }
+                const records = await response.json();
+                if (!Array.isArray(records)) {
+                    throw new Error(`${label} response was not a list.`);
+                }
+                valueElement.textContent = String(records.length);
+                statusElement.textContent = '';
+            } catch (error) {
+                console.error(`Unable to load ${label.toLowerCase()} total:`, error);
+                valueElement.textContent = '—';
+                statusElement.textContent = `Unable to load ${label.toLowerCase()} total.`;
+            }
+        }
+
+        if (adminUser && adminUser.role === 'admin') {
+            if (adminAccessToken) {
+                loadAdminQuizTotal();
+            } else {
+                loadTotal('/api/quizzes', 'quizCount', 'quizStatus', 'Quizzes');
+            }
+            loadTotal('/api/scores', 'scoreCount', 'scoreStatus', 'Submitted scores');
+        }
+
+        async function adminRequest(endpoint, options) {
+            const requestOptions = options || {};
+            const headers = Object.assign({}, requestOptions.headers || {}, {
+                Authorization: `Bearer ${adminAccessToken}`
+            });
+            const response = await fetch(window.scanCheckApiUrl(endpoint), Object.assign({}, requestOptions, {
+                headers,
+                cache: 'no-store'
+            }));
+            const data = await response.json();
+            if (!response.ok) {
+                throw new Error(data.message || `Request failed (${response.status}).`);
+            }
+            return data;
+        }
+
+        async function loadAdminQuizTotal() {
+            try {
+                const quizzes = await adminRequest('/api/admin/quizzes');
+                if (!Array.isArray(quizzes)) throw new Error('The server returned an invalid quiz list.');
+                document.getElementById('quizCount').textContent = String(quizzes.length);
+                document.getElementById('quizStatus').textContent = '';
+            } catch (error) {
+                console.error('Unable to load quiz total:', error);
+                document.getElementById('quizCount').textContent = '—';
+                document.getElementById('quizStatus').textContent = 'Unable to load quiz total.';
+            }
+        }
+
+        function setUserStatus(message, isError) {
+            userManagementStatus.textContent = message;
+            userManagementStatus.classList.toggle('error', Boolean(isError));
+        }
+
+        function makeActionButton(label, action, isDanger) {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.textContent = label;
+            if (isDanger) button.classList.add('danger');
+            button.addEventListener('click', action);
+            return button;
+        }
+
+        async function performUserAction(action) {
+            try {
+                await action();
+                await loadUsers();
+            } catch (error) {
+                setUserStatus(error.message || 'Unable to complete user-management action.', true);
+            }
+        }
+
+        function createUserRow(user) {
+            const row = document.createElement('tr');
+            const values = [
+                user.username,
+                user.email,
+                user.role,
+                user.status,
+                user.registeredAt ? new Date(user.registeredAt).toLocaleString() : 'Unknown'
+            ];
+            values.forEach((value) => {
+                const cell = document.createElement('td');
+                cell.textContent = value || '';
+                row.appendChild(cell);
+            });
+
+            const actionsCell = document.createElement('td');
+            const actions = document.createElement('div');
+            actions.className = 'user-actions';
+            if (user.role === 'teacher') {
+                actions.appendChild(makeActionButton(user.isActive ? 'Disable' : 'Enable', () => performUserAction(async () => {
+                    await adminRequest(`/api/admin/users/${encodeURIComponent(user.id)}`, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ isActive: !user.isActive })
+                    });
+                    setUserStatus(`Teacher account ${user.isActive ? 'disabled' : 'enabled'}.`, false);
+                })));
+                actions.appendChild(makeActionButton('Reset password', () => {
+                    resetPasswordUserId = user.id;
+                    document.getElementById('resetPasswordForm').reset();
+                    resetPasswordDialog.showModal();
+                }));
+                actions.appendChild(makeActionButton('Delete', () => performUserAction(async () => {
+                    if (!window.confirm(`Delete teacher account "${user.username}"? This cannot be undone.`)) return;
+                    await adminRequest(`/api/admin/users/${encodeURIComponent(user.id)}`, { method: 'DELETE' });
+                    setUserStatus('Teacher account deleted.', false);
+                }), true));
+            }
+            actionsCell.appendChild(actions);
+            row.appendChild(actionsCell);
+            return row;
+        }
+
+        function renderUsers() {
+            const search = userSearch.value.trim().toLowerCase();
+            const status = userStatusFilter.value;
+            const visibleUsers = teacherUsers.filter((user) => {
+                const matchesSearch = !search ||
+                    user.username.toLowerCase().includes(search) ||
+                    user.email.toLowerCase().includes(search);
+                const matchesStatus = status === 'all' ||
+                    (status === 'active' && user.isActive) ||
+                    (status === 'disabled' && !user.isActive);
+                return matchesSearch && matchesStatus;
+            });
+
+            userTableBody.replaceChildren();
+            if (visibleUsers.length === 0) {
+                const row = document.createElement('tr');
+                const cell = document.createElement('td');
+                cell.colSpan = 6;
+                cell.textContent = teacherUsers.length
+                    ? 'No teacher accounts match these filters.'
+                    : 'No teacher accounts found.';
+                row.appendChild(cell);
+                userTableBody.appendChild(row);
+            } else {
+                visibleUsers.forEach((user) => userTableBody.appendChild(createUserRow(user)));
+            }
+            setUserStatus(`Showing ${visibleUsers.length} of ${teacherUsers.length} teacher account(s).`, false);
+        }
+
+        async function loadUsers() {
+            if (!adminUser || adminUser.role !== 'admin' || !adminAccessToken) return;
+            setUserStatus('Loading users…', false);
+            try {
+                const users = await adminRequest('/api/admin/users');
+                if (!Array.isArray(users)) throw new Error('The server returned an invalid user list.');
+                teacherUsers = users.filter((user) => user.role === 'teacher');
+                renderUsers();
+            } catch (error) {
+                setUserStatus(error.message || 'Unable to load users.', true);
+            }
+        }
+
+        function setQuizStatus(message, isError) {
+            quizManagementStatus.textContent = message;
+            quizManagementStatus.classList.toggle('error', Boolean(isError));
+        }
+
+        async function loadAdminAnalysisQuizzes() {
+            try {
+                const response = await fetch(window.scanCheckApiUrl('/api/quizzes?includeArchived=true'));
+                if (!response.ok) throw new Error(`Quiz request failed (${response.status}).`);
+                const quizzes = await response.json();
+                if (!Array.isArray(quizzes)) throw new Error('The server returned an invalid quiz list.');
+                quizzes.forEach((quiz) => {
+                    const option = document.createElement('option');
+                    option.value = quiz._id;
+                    option.textContent = quiz.title;
+                    adminAnalysisQuiz.appendChild(option);
+                });
+            } catch (error) {
+                console.error('Unable to load Item Analysis examinations:', error);
+                adminAnalysisMessage.textContent = error.message || 'Unable to load examinations.';
+            }
+        }
+
+        async function loadAdminAnalysisSections() {
+            adminAnalysisSection.replaceChildren();
+            const allSections = document.createElement('option');
+            allSections.value = '';
+            allSections.textContent = 'All Sections';
+            adminAnalysisSection.appendChild(allSections);
+            adminAnalysisSection.disabled = true;
+            if (!adminAnalysisQuiz.value) return;
+
+            try {
+                const response = await fetch(window.scanCheckApiUrl('/api/scores'));
+                if (!response.ok) throw new Error(`Scores request failed (${response.status}).`);
+                const scores = await response.json();
+                if (!Array.isArray(scores)) throw new Error('The server returned an invalid score list.');
+                const sections = [...new Set(scores
+                    .filter((score) => String(score.quizId) === String(adminAnalysisQuiz.value) && score.section)
+                    .map((score) => String(score.section).trim())
+                    .filter(Boolean))].sort();
+                sections.forEach((section) => {
+                    const option = document.createElement('option');
+                    option.value = section;
+                    option.textContent = section;
+                    adminAnalysisSection.appendChild(option);
+                });
+                adminAnalysisSection.disabled = false;
+            } catch (error) {
+                console.error('Unable to load Item Analysis sections:', error);
+                adminAnalysisMessage.textContent = error.message || 'Unable to load sections.';
+            }
+        }
+
+        function appendAdminAnalysisSummary(label, value) {
+            const card = document.createElement('div');
+            card.className = 'admin-analysis-summary-card';
+            const title = document.createElement('b');
+            title.textContent = label;
+            card.append(title, document.createElement('br'), document.createTextNode(String(value)));
+            adminAnalysisSummary.appendChild(card);
+        }
+
+        async function generateAdminAnalysis() {
+            if (!adminAnalysisQuiz.value) {
+                adminAnalysisMessage.textContent = 'Please select an examination first.';
+                return;
+            }
+
+            adminAnalysisMessage.textContent = 'Calculating scanned results...';
+            adminAnalysisSummary.replaceChildren();
+            adminAnalysisRows.replaceChildren();
+            const url = new URL(window.scanCheckApiUrl('/api/item-analysis'));
+            url.searchParams.set('quizId', adminAnalysisQuiz.value);
+            if (adminAnalysisSection.value) url.searchParams.set('section', adminAnalysisSection.value);
+
+            try {
+                const response = await fetch(url);
+                const data = await response.json();
+                if (!response.ok) {
+                    adminAnalysisMessage.textContent = data.message || 'Unable to load analysis.';
+                    return;
+                }
+                if (!Array.isArray(data.items)) throw new Error('The server returned an invalid analysis.');
+                adminAnalysisMessage.textContent = `${data.totalStudents} student scan record(s) • ${data.section}`;
+                appendAdminAnalysisSummary('Total Students', data.totalStudents);
+                appendAdminAnalysisSummary('Questions', data.totalQuestions);
+                appendAdminAnalysisSummary('Average Correct', `${data.averageCorrect}%`);
+
+                data.items.forEach((item) => {
+                    const row = document.createElement('tr');
+                    [
+                        item.questionNumber,
+                        item.correct,
+                        item.wrong,
+                        item.answered
+                    ].forEach((value) => {
+                        const cell = document.createElement('td');
+                        cell.textContent = String(value);
+                        row.appendChild(cell);
+                    });
+
+                    const percentageCell = document.createElement('td');
+                    percentageCell.append(`${item.correctPercentage}%`);
+                    const bar = document.createElement('div');
+                    bar.className = 'admin-analysis-bar';
+                    const fill = document.createElement('i');
+                    fill.style.width = `${item.correctPercentage}%`;
+                    bar.appendChild(fill);
+                    percentageCell.appendChild(bar);
+                    row.appendChild(percentageCell);
+
+                    [item.difficulty, item.discriminationIndex].forEach((value) => {
+                        const cell = document.createElement('td');
+                        cell.textContent = String(value);
+                        row.appendChild(cell);
+                    });
+
+                    const wrongAnswerCell = document.createElement('td');
+                    wrongAnswerCell.textContent = item.mostSelectedWrongAnswer
+                        ? `${item.mostSelectedWrongAnswer.answer} (${item.mostSelectedWrongAnswer.count})`
+                        : '—';
+                    row.appendChild(wrongAnswerCell);
+
+                    const recommendationCell = document.createElement('td');
+                    recommendationCell.textContent = item.recommendation;
+                    const recommendationClass = String(item.recommendation || '').toLowerCase();
+                    if (['retain', 'revise', 'review', 'remove'].includes(recommendationClass)) {
+                        recommendationCell.classList.add(`admin-analysis-${recommendationClass}`);
+                    }
+                    row.appendChild(recommendationCell);
+                    adminAnalysisRows.appendChild(row);
+                });
+            } catch (error) {
+                console.error('Unable to generate Item Analysis:', error);
+                adminAnalysisMessage.textContent = error.message || 'Unable to load analysis.';
+            }
+        }
+
+        adminAnalysisQuiz.addEventListener('change', async function() {
+            await loadAdminAnalysisSections();
+            if (adminAnalysisQuiz.value) generateAdminAnalysis();
+        });
+        adminAnalysisSection.addEventListener('change', generateAdminAnalysis);
+        document.getElementById('adminAnalysisLoad').addEventListener('click', generateAdminAnalysis);
+
+        function fillQuizAnswerOptions(select, type, selectedAnswer) {
+            const choices = {
+                MC: ['A', 'B', 'C', 'D', 'E'],
+                TF: ['True', 'False'],
+                YN: ['Yes', 'No']
+            }[type] || [];
+            select.replaceChildren();
+            const placeholder = document.createElement('option');
+            placeholder.value = '';
+            placeholder.textContent = 'Select answer';
+            select.appendChild(placeholder);
+            choices.forEach((choice, index) => {
+                const option = document.createElement('option');
+                option.value = String(index);
+                option.textContent = choice;
+                select.appendChild(option);
+            });
+            if (Number.isInteger(selectedAnswer) && selectedAnswer >= 0 && selectedAnswer < choices.length) {
+                select.value = String(selectedAnswer);
+            } else {
+                select.value = '';
+            }
+        }
+
+        function collectAdminAnswerKey() {
+            return Array.from(adminAnswerKeyItems.children).map((row) => ({
+                t: row.dataset.type || 'MC',
+                a: row.children[1].value === '' ? null : Number(row.children[1].value)
+            }));
+        }
+
+        function renderAdminAnswerKey(count, seedAnswerKey, typeSequence) {
+            adminAnswerKeyItems.replaceChildren();
+            const answerKey = Array.isArray(seedAnswerKey) ? seedAnswerKey : [];
+            for (let index = 0; index < count; index += 1) {
+                const entry = answerKey[index];
+                const type = (typeSequence && typeSequence[index]) || (typeof entry === 'number' ? 'MC' : String(entry && entry.t || 'MC').toUpperCase());
+                const answer = typeof entry === 'number' ? entry : Number(entry && entry.a);
+                const row = document.createElement('div');
+                row.className = 'admin-answer-row';
+
+                const label = document.createElement('strong');
+                label.textContent = `Item ${index + 1}`;
+                const answerSelect = document.createElement('select');
+                answerSelect.required = true;
+                answerSelect.setAttribute('aria-label', `Item ${index + 1} correct answer`);
+                fillQuizAnswerOptions(answerSelect, type, Number.isInteger(answer) ? answer : null);
+
+                row.appendChild(label);
+                row.appendChild(answerSelect);
+                row.dataset.type = ['MC', 'TF', 'YN'].includes(type) ? type : 'MC';
+                adminAnswerKeyItems.appendChild(row);
+            }
+        }
+
+        function resetAdminQuizForm() {
+            editingAdminQuizId = null;
+            adminQuizForm.reset();
+            adminQuizTitle.value = '';
+            adminQuestionCounts.forEach((input) => { input.value = '0'; });
+            adminQuizTotalItems.value = '0';
+            saveAdminQuizButton.textContent = 'Create quiz';
+            cancelAdminQuizEditButton.hidden = true;
+            renderAdminAnswerKey(0, []);
+        }
+
+        function editAdminQuiz(quiz) {
+            editingAdminQuizId = quiz.id;
+            adminQuizTitle.value = quiz.title;
+            const counts = { MC: 0, TF: 0, YN: 0 };
+            (quiz.answerKey || []).forEach((entry) => { const type = typeof entry === 'number' ? 'MC' : String(entry && entry.t || 'MC').toUpperCase(); if (counts[type] !== undefined) counts[type] += 1; });
+            adminQuestionCounts[0].value = String(counts.MC);
+            adminQuestionCounts[1].value = String(counts.TF);
+            adminQuestionCounts[2].value = String(counts.YN);
+            adminQuizTotalItems.value = String(quiz.totalItems);
+            saveAdminQuizButton.textContent = 'Save changes';
+            cancelAdminQuizEditButton.hidden = false;
+            renderAdminAnswerKey(quiz.totalItems, quiz.answerKey, (quiz.answerKey || []).map((entry) => typeof entry === 'number' ? 'MC' : String(entry && entry.t || 'MC').toUpperCase()));
+            document.getElementById('quizManagement').scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+
+        async function runQuizAction(action) {
+            try {
+                await action();
+                await loadAdminQuizzes();
+            } catch (error) {
+                setQuizStatus(error.message || 'Unable to complete quiz action.', true);
+            }
+        }
+
+        function appendQuizCell(row, value) {
+            const cell = document.createElement('td');
+            cell.textContent = value;
+            row.appendChild(cell);
+            return cell;
+        }
+
+        function getAdminStudentFolders() {
+            let rosters = {}, files = [], ids = {};
+            try { rosters = JSON.parse(localStorage.getItem('scancheck_student_rosters') || '{}'); } catch (error) {}
+            try { files = JSON.parse(localStorage.getItem('scancheck_local_record_files') || '[]'); } catch (error) {}
+            try { ids = JSON.parse(localStorage.getItem('scancheck_student_ids') || '{}'); } catch (error) {}
+            const folders = new Map();
+            Object.entries(rosters).forEach(([key, names]) => {
+                const cleanKey = key.replace(/::(boys|girls)$/, '');
+                const parts = cleanKey.split(/\s+(?:▸|â–¸)\s+/);
+                const section = parts[0] || '';
+                const academicYear = parts.slice(1).join(' ▸ ');
+                const folderKey = `${section}||${academicYear}`;
+                if (!folders.has(folderKey)) folders.set(folderKey, { section, academicYear, students: [] });
+                (Array.isArray(names) ? names : []).forEach((value) => {
+                    const parts = String(value).split(/\s+-\s+/);
+                    const name = parts.shift().trim();
+                    const studentSection = parts.join(' - ').trim() || section;
+                    if (name && !folders.get(folderKey).students.some((student) => student.name === name && student.section === studentSection)) {
+                        folders.get(folderKey).students.push({ name, section: studentSection, studentId: ids[`${name}|${studentSection}|${academicYear}`] || '' });
+                    }
+                });
+            });
+            files.forEach((file) => {
+                const folderKey = `${file.section || ''}||${file.academicYear || ''}`;
+                if (!folders.has(folderKey)) folders.set(folderKey, { section: file.section || '', academicYear: file.academicYear || '', students: [] });
+            });
+            return [...folders.values()].map((folder) => ({ ...folder, label: `${folder.section || 'No Section'} - ${folder.academicYear || 'No School Year'}` }));
+        }
+
+        async function printAdminAnswerSheet(quiz) {
+            const folders = getAdminStudentFolders();
+            if (!folders.length) { alert('No student folders found. Add students on the Dashboard first.'); return; }
+            const choice = prompt(`Choose a student folder:\n\n${folders.map((folder, index) => `${index + 1}. ${folder.label}`).join('\n')}\n\nEnter the number:`);
+            if (choice === null) return;
+            const folder = folders[Number(choice) - 1];
+            if (!folder) { alert('Invalid folder selection.'); return; }
+            if (!folder.students.length) { alert('This folder has no student names yet.'); return; }
+            const ids = JSON.parse(localStorage.getItem('scancheck_student_ids') || '{}');
+            try {
+                for (const student of folder.students) {
+                    if (student.studentId) continue;
+                    const response = await fetch(window.scanCheckApiUrl('/api/students'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: student.name, section: student.section, academicYear: folder.academicYear }) });
+                    if (!response.ok) throw new Error('Unable to assign a student ID.');
+                    const saved = await response.json();
+                    student.studentId = saved.studentId;
+                    ids[`${student.name}|${student.section}|${folder.academicYear}`] = saved.studentId;
+                }
+                localStorage.setItem('scancheck_student_ids', JSON.stringify(ids));
+            } catch (error) { alert(error.message); return; }
+            const counts = { MC: 0, TF: 0, YN: 0 };
+            const typeOrder = [];
+            (quiz.answerKey || []).forEach((entry) => {
+                const type = typeof entry === 'number' ? 'MC' : String(entry && entry.t || 'MC').toUpperCase();
+                if (counts[type] !== undefined) counts[type] += 1;
+                if (!typeOrder.includes(type)) typeOrder.push(type);
+            });
+            const query = new URLSearchParams({
+                items: String(quiz.totalItems),
+                mc: String(counts.MC),
+                tf: String(counts.TF),
+                yn: String(counts.YN),
+                typeOrder: typeOrder.join(','),
+                quiz: quiz.title,
+                quizId: quiz.id,
+                paper: 'short',
+                section: folder.section,
+                academicYear: folder.academicYear,
+                students: JSON.stringify(folder.students)
+            });
+            const printUrl = `/omr-sheet?${query.toString()}`;
+            const printWindow = window.open(printUrl, '_blank', 'noopener');
+            if (!printWindow) window.location.href = printUrl;
+        }
+
+        function renderAdminQuizzes(quizzes) {
+            adminQuizTableBody.replaceChildren();
+            if (!quizzes.length) {
+                const row = document.createElement('tr');
+                const cell = appendQuizCell(row, 'No quizzes found.');
+                cell.colSpan = 6;
+                adminQuizTableBody.appendChild(row);
+                return;
+            }
+
+            quizzes.forEach((quiz) => {
+                const row = document.createElement('tr');
+                appendQuizCell(row, quiz.title);
+                appendQuizCell(row, String(quiz.totalItems));
+                appendQuizCell(row, quiz.createdAt ? new Date(quiz.createdAt).toLocaleString() : 'Unknown');
+                appendQuizCell(row, String(quiz.submittedScores));
+                appendQuizCell(row, quiz.isArchived ? 'Archived' : 'Active');
+
+                const actionsCell = document.createElement('td');
+                const actions = document.createElement('div');
+                actions.className = 'user-actions';
+                actions.appendChild(makeActionButton('PRINT SHEET', () => printAdminAnswerSheet(quiz)));
+                actions.appendChild(makeActionButton('Edit', () => editAdminQuiz(quiz)));
+                actions.appendChild(makeActionButton(quiz.isArchived ? 'Restore' : 'Archive', () => runQuizAction(async () => {
+                    await adminRequest(`/api/admin/quizzes/${encodeURIComponent(quiz.id)}/archive`, {
+                        method: 'PATCH',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ isArchived: !quiz.isArchived })
+                    });
+                    setQuizStatus(`Quiz ${quiz.isArchived ? 'restored' : 'archived'}.`, false);
+                })));
+
+                const deleteButton = makeActionButton('Delete', () => runQuizAction(async () => {
+                    if (!window.confirm(`Delete "${quiz.title}"? This cannot be undone.`)) return;
+                    await adminRequest(`/api/admin/quizzes/${encodeURIComponent(quiz.id)}`, { method: 'DELETE' });
+                    setQuizStatus('Quiz deleted.', false);
+                }), true);
+                if (quiz.submittedScores > 0) {
+                    deleteButton.disabled = true;
+                    deleteButton.title = 'Quizzes with submitted scores cannot be deleted. Archive this quiz instead.';
+                }
+                actions.appendChild(deleteButton);
+                actionsCell.appendChild(actions);
+                if (quiz.submittedScores > 0) {
+                    const warning = document.createElement('span');
+                    warning.className = 'quiz-warning';
+                    warning.textContent = 'Has submitted scores; archive instead of deleting.';
+                    actionsCell.appendChild(warning);
+                }
+                row.appendChild(actionsCell);
+                adminQuizTableBody.appendChild(row);
+            });
+        }
+
+        async function loadAdminQuizzes() {
+            if (!adminUser || adminUser.role !== 'admin' || !adminAccessToken) return;
+            setQuizStatus('Loading quizzes…', false);
+            try {
+                const quizzes = await adminRequest('/api/admin/quizzes');
+                if (!Array.isArray(quizzes)) throw new Error('The server returned an invalid quiz list.');
+                renderAdminQuizzes(quizzes);
+                setQuizStatus(`${quizzes.length} quiz${quizzes.length === 1 ? '' : 'zes'} loaded.`, false);
+            } catch (error) {
+                setQuizStatus(error.message || 'Unable to load quizzes.', true);
+            }
+        }
+
+        adminQuestionCounts.forEach((input) => input.addEventListener('input', syncAdminQuestionCount));
+        adminTypeOrder.forEach((select) => select.addEventListener('change', syncAdminQuestionCount));
+        adminQuizTotalItems.addEventListener('change', () => {
+            const totalItems = Number(adminQuizTotalItems.value);
+            if (!Number.isInteger(totalItems) || totalItems < 1 || totalItems > 60) {
+                renderAdminAnswerKey(0, []);
+                setQuizStatus('Enter a total item count from 1 to 60.', true);
+                return;
+            }
+            renderAdminAnswerKey(totalItems, collectAdminAnswerKey());
+        });
+
+        adminQuizForm.addEventListener('submit', async function(event) {
+            event.preventDefault();
+            const title = adminQuizTitle.value.trim();
+            const totalItems = Number(adminQuizTotalItems.value);
+            const answerKey = collectAdminAnswerKey();
+            if (!title || !Number.isInteger(totalItems) || totalItems < 1 || totalItems > 60 ||
+                answerKey.length !== totalItems || answerKey.some((entry) => entry.a === null || !entry.t)) {
+                setQuizStatus('Enter a title, 1–60 items, and a correct answer for every item.', true);
+                return;
+            }
+
+            const endpoint = editingAdminQuizId
+                ? `/api/admin/quizzes/${encodeURIComponent(editingAdminQuizId)}`
+                : '/api/admin/quizzes';
+            const wasEditing = Boolean(editingAdminQuizId);
+            try {
+                await adminRequest(endpoint, {
+                    method: editingAdminQuizId ? 'PUT' : 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ title, totalItems, answerKey })
+                });
+                resetAdminQuizForm();
+                setQuizStatus(`Quiz ${wasEditing ? 'updated' : 'created'}.`, false);
+                await loadAdminQuizzes();
+                await loadAdminQuizTotal();
+            } catch (error) {
+                setQuizStatus(error.message || 'Unable to save quiz.', true);
+            }
+        });
+
+        document.getElementById('cancelAdminQuizEditButton').addEventListener('click', resetAdminQuizForm);
+        document.getElementById('refreshQuizzesButton').addEventListener('click', loadAdminQuizzes);
+
+        document.getElementById('refreshUsersButton').addEventListener('click', loadUsers);
+        userSearch.addEventListener('input', renderUsers);
+        userStatusFilter.addEventListener('change', renderUsers);
+        document.getElementById('cancelPasswordReset').addEventListener('click', function() {
+            resetPasswordDialog.close();
+            resetPasswordUserId = '';
+        });
+        document.getElementById('resetPasswordForm').addEventListener('submit', async function(event) {
+            event.preventDefault();
+            const form = event.currentTarget;
+            const password = new FormData(form).get('password');
+            try {
+                await adminRequest(`/api/admin/users/${encodeURIComponent(resetPasswordUserId)}/reset-password`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ password })
+                });
+                resetPasswordDialog.close();
+                resetPasswordUserId = '';
+                form.reset();
+                setUserStatus('Teacher password reset successfully.', false);
+                await loadUsers();
+            } catch (error) {
+                setUserStatus(error.message || 'Unable to reset teacher password.', true);
+            }
+        });
+        if (adminUser && adminUser.role === 'admin') {
+            document.getElementById('userManagement').hidden = false;
+            document.getElementById('quizManagement').hidden = false;
+            document.getElementById('adminItemAnalysis').hidden = false;
+            loadAdminAnalysisQuizzes();
+            if (adminAccessToken) {
+                loadUsers();
+                renderAdminAnswerKey(0, []);
+                loadAdminQuizzes();
+            } else {
+                setUserStatus('Your administrator session needs to be refreshed. Sign out and sign in again to manage users.', true);
+                setQuizStatus('Your administrator session needs to be refreshed. Sign out and sign in again to manage quizzes.', true);
+            }
+        }
+    </script>
+</body>
+</html>
